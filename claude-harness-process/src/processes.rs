@@ -1,5 +1,5 @@
 //! The processes of the Claude Harness Nexus, written by hand as ethos-zero
-//! 31.1.0 (6e67995) writes them from ethos/process.ethos read with the other
+//! 31.1.1 (8d69f10) writes them from ethos/process.ethos read with the other
 //! roots. ethos-zero refuses process.ethos as Foreign.Changed: Subscribe,
 //! Subscribed and Changed are signal-harness's and Prepare and Prepared
 //! signal-claude-prepare's, and it resolves no import across crates. This module
