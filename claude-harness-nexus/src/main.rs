@@ -30,7 +30,7 @@ type Queue = Sender<Arrived>;
 
 /// What the memory holds, archived whole as its file: each session observed,
 /// each Watch, and the configuration its Keeps have come to.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
+#[derive(Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 struct Records {
     observed_vector: Vec<Observed>,
     watch_vector: Vec<Watch>,
@@ -51,19 +51,28 @@ impl MemoryProcess {
         let file = place.path(Placed::Memory(VERSION));
         let empty = || Records { observed_vector: Vec::new(), watch_vector: Vec::new(), hooks: Hooks(Vec::new()), hook_client_option: None, row_count_option: None };
         let records = match File::open(&file) {
-            Ok(opened) => Records::read_from(&mut BufReader::new(opened))?.unwrap_or_else(empty),
+            Ok(opened) => Records::read_from(&mut BufReader::new(opened))?.ok_or(std::io::ErrorKind::UnexpectedEof)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => empty(),
             Err(error) => return Err(error),
         };
         Ok(MemoryProcess { records, file })
     }
 
-    fn keep(&self) -> Answer {
+    /// The candidate becomes visible only after its file has replaced the previous one.
+    fn change<T>(&mut self, apply: impl FnOnce(&mut Records) -> T) -> Result<T, Unremembered> {
+        let mut candidate = self.records.clone();
+        let outcome = apply(&mut candidate);
         let temporary = self.file.with_extension("next");
-        let written = File::create(&temporary)
-            .and_then(|mut file| self.records.write_to(&mut file))
-            .and_then(|()| std::fs::rename(&temporary, &self.file));
-        match written {
+        File::create(&temporary)
+            .and_then(|mut file| candidate.write_to(&mut file))
+            .and_then(|()| std::fs::rename(&temporary, &self.file))
+            .map_err(|_| Unremembered {})?;
+        self.records = candidate;
+        Ok(outcome)
+    }
+
+    fn keep(&mut self, apply: impl FnOnce(&mut Records)) -> Answer {
+        match self.change(apply) {
             Ok(()) => Answer::Succeeded,
             Err(_) => Answer::Failed,
         }
@@ -79,29 +88,32 @@ impl MemoryProcess {
         Some(Process::Watch(WatchProcess { flow_id: watch.flow_id.clone(), file_path: watch.file_path.clone(), read_from: watch.read_from.clone(), row_count }))
     }
 
-    /// A Watch of the same flow and file is kept as it is, with the offset read so far.
     /// A Prepare's process, with its caller, and the hook client and the hooks as configured now.
     fn prepare_process(&self, caller: Caller) -> Process {
         Process::Prepare(PrepareProcess { caller, hook_client_option: self.records.hook_client_option.clone(), hooks: self.records.hooks.clone() })
     }
 
+    /// A Watch of the same flow and file keeps the committed offset.
     fn watch(&mut self, watch: Watch) -> Answer {
         if self.records.watch_vector.iter().any(|held| held.flow_id == watch.flow_id && held.file_path == watch.file_path) {
             return Answer::Succeeded;
         }
-        self.records.watch_vector.retain(|held| held.flow_id != watch.flow_id);
-        self.records.watch_vector.push(watch);
-        self.keep()
+        self.keep(|records| {
+            records.watch_vector.retain(|held| held.flow_id != watch.flow_id);
+            records.watch_vector.push(watch);
+        })
     }
 
     fn configure(&mut self, Keep(set): Keep) -> Answer {
-        match set {
-            Set::Hooks(hooks) => self.records.hooks = hooks,
-            Set::RemoveHook(hook_name) => self.records.hooks.0.retain(|held| *held != hook_name),
-            Set::HookClient(hook_client) => self.records.hook_client_option = Some(hook_client),
-            Set::RowCount(row_count) => self.records.row_count_option = Some(row_count),
+        if matches!(&set, Set::RowCount(count) if count.0 <= 0) {
+            return Answer::Failed;
         }
-        self.keep()
+        self.keep(|records| match set {
+            Set::Hooks(hooks) => records.hooks = hooks,
+            Set::RemoveHook(hook_name) => records.hooks.0.retain(|held| *held != hook_name),
+            Set::HookClient(hook_client) => records.hook_client_option = Some(hook_client),
+            Set::RowCount(row_count) => records.row_count_option = Some(row_count),
+        })
     }
 
     /// Applies each event and keeps the offset. What a Watch observes applies
@@ -111,14 +123,20 @@ impl MemoryProcess {
         if observe.offset_option.is_some() && !self.holds_watch(&observe.flow_id) {
             return Ok(Observation(Vec::new()));
         }
-        let position = match self.records.observed_vector.iter().position(|observed| observed.flow_id == observe.flow_id) {
+        self.change(|records| records.observe(observe))
+    }
+}
+
+impl Records {
+    fn observe(&mut self, observe: Observe) -> Observation {
+        let position = match self.observed_vector.iter().position(|observed| observed.flow_id == observe.flow_id) {
             Some(position) => position,
             None => {
-                self.records.observed_vector.push(Observed { flow_id: observe.flow_id.clone(), state: State::Dry, tokens: Tokens(0), background_work_vector: vec![] });
-                self.records.observed_vector.len() - 1
+                self.observed_vector.push(Observed { flow_id: observe.flow_id.clone(), state: State::Dry, tokens: Tokens(0), background_work_vector: vec![] });
+                self.observed_vector.len() - 1
             }
         };
-        let observed = &mut self.records.observed_vector[position];
+        let observed = &mut self.observed_vector[position];
         let changed = observe
             .event_vector
             .into_iter()
@@ -130,17 +148,14 @@ impl MemoryProcess {
             })
             .collect();
         if observed.state == State::Ended {
-            self.records.observed_vector.remove(position);
-            self.records.watch_vector.retain(|watch| watch.flow_id != observe.flow_id);
+            self.observed_vector.remove(position);
+            self.watch_vector.retain(|watch| watch.flow_id != observe.flow_id);
         } else if let Some(offset) = observe.offset_option {
-            for watch in self.records.watch_vector.iter_mut().filter(|watch| watch.flow_id == observe.flow_id) {
+            for watch in self.watch_vector.iter_mut().filter(|watch| watch.flow_id == observe.flow_id) {
                 watch.read_from = ReadFrom::Offset(offset);
             }
         }
-        match self.keep() {
-            Answer::Succeeded => Ok(Observation(changed)),
-            Answer::Failed => Err(Unremembered {}),
-        }
+        Observation(changed)
     }
 }
 

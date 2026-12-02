@@ -51,7 +51,7 @@ checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
 name = "claude-harness-nexus"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "claude-harness-process",
  "flow-ethos",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-translator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "claude-harness-process",
  "datom-codec",
@@ -518,7 +518,7 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "transport"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "datom-codec",
  "protos",

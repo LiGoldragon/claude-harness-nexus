@@ -162,6 +162,9 @@ fn rows_after(path: &str, offset: &Offset, row_count: &RowCount) -> io::Result<F
 /// its nearest existing ancestor is watched until each missing part appears.
 /// A path with no ancestor at all ends the connection, and the emission is Unanswered.
 pub fn follow(mut stream: UnixStream, follow: Follow_Data) -> io::Result<()> {
+    if follow.row_count.0 <= 0 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     let path = std::path::PathBuf::from(&follow.file_path.0);
     let watching = inotify::init(inotify::CreateFlags::CLOEXEC)?;
     let mut appearing: Option<(std::path::PathBuf, i32)> = None;

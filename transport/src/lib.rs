@@ -168,11 +168,15 @@ where
 
     fn read_from<R: Read>(stream: &mut R) -> io::Result<Option<Self>> {
         let mut length = [0u8; 4];
-        match stream.read_exact(&mut length) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
-            Err(error) => return Err(error),
-        }
+        let read = loop {
+            match stream.read(&mut length) {
+                Ok(0) => return Ok(None),
+                Ok(read) => break read,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
+        };
+        stream.read_exact(&mut length[read..])?;
         let mut bytes = vec![0u8; u32::from_le_bytes(length) as usize];
         stream.read_exact(&mut bytes)?;
         rkyv::from_bytes::<T, rkyv::rancor::Error>(&bytes).map(Some).map_err(unreadable)

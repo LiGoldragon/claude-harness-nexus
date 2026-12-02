@@ -241,7 +241,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "0.1.0";
+        version = "0.1.1";
         edition = "2024";
         crateBin = [
           {
@@ -340,7 +340,7 @@ rec {
       };
       "claude-harness-translator" = rec {
         crateName = "claude-harness-translator";
-        version = "0.1.0";
+        version = "0.1.1";
         edition = "2024";
         crateBin = [
           {
@@ -1809,7 +1809,7 @@ rec {
       };
       "transport" = rec {
         crateName = "transport";
-        version = "0.1.0";
+        version = "0.1.1";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./transport; };
         dependencies = [
