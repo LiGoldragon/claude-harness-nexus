@@ -34,28 +34,6 @@ pub const TRACE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version of records kept on disk; deliberately independent of crate releases.
 pub const RECORDS_VERSION: &str = include_str!("../records-version");
 
-/// A call on the Nexus's socket: its input, and who made it.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub struct Call {
-    pub caller: Caller,
-    pub input: signal::Input,
-}
-
-/// A call on the meta socket: its input, and who made it.
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub struct MetaCall {
-    pub caller: Caller,
-    pub meta_input: meta::Input,
-}
-
 use alloc::vec;
 use alloc::vec::Vec;
 use flow::FlowId;
@@ -114,46 +92,4 @@ impl Observable for Row {
             Row::Other => vec![],
         }
     }
-}
-
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub struct Caller {
-    pub process_id: ProcessId,
-    pub user_id: UserId,
-}
-#[derive(
-    rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash,
-)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub struct ProcessId(pub i64);
-#[derive(
-    rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash,
-)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub struct UserId(pub i64);
-
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Composing)
-)]
-pub enum Trace {
-    Started(i64),
-    Call(Call),
-    MetaCall(MetaCall),
-    Subscribe(Caller),
-    Prepare(Caller),
-    Following(flow::FlowId, Following_Data),
-    Changed(signal_harness::Changed),
-    Prepared(Option<harness::FilePath>),
 }

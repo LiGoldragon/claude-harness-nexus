@@ -1,8 +1,28 @@
 Library
-[]
+[ claude_harness:signal:[ Input ]
+  claude_harness:meta:MetaInput.Input
+  claude_harness:emission:FollowedRows.Following_Data
+  signal_harness:[ Changed ]
+  flow:[ FlowId ]
+  harness:[ FilePath ] ]
 [ Offset.Integer
   ReadFrom.[ FileEnd
              Offset ]
-  RowCount.Integer ]
+  RowCount.Integer
+  ProcessId.Integer
+  UserId.Integer
+  Caller.{ ProcessId UserId }
+  Call.{ Caller Input }
+  MetaCall.{ Caller MetaInput }
+  UnixEpochNanoseconds.Integer
+  FollowedBatch.{ FlowId FollowedRows }
+  Trace.[ Started.UnixEpochNanoseconds
+          Call
+          MetaCall
+          Subscribe.Caller
+          Prepare.Caller
+          Following.FollowedBatch
+          Changed
+          Prepared.Option<FilePath> ] ]
 []
 []

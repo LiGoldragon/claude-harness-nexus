@@ -261,7 +261,7 @@ rec {
       };
       "claude-harness-library" = rec {
         crateName = "claude-harness-library";
-        version = "0.8.1";
+        version = "0.8.2";
         edition = "2024";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./claude-harness-library; };
         libName = "claude_harness_library";
@@ -300,7 +300,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "0.8.1";
+        version = "0.8.2";
         edition = "2024";
         crateBin = [
           {
@@ -364,7 +364,7 @@ rec {
       };
       "claude-harness-translator" = rec {
         crateName = "claude-harness-translator";
-        version = "0.8.1";
+        version = "0.8.2";
         edition = "2024";
         crateBin = [
           {

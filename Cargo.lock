@@ -63,7 +63,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "claude-harness-library"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "datom-codec 0.33.1",
  "flow-ethos",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-nexus"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "claude-harness-library",
  "flow-ethos",
@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-translator"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "claude-harness-library",
  "datom-codec 0.33.1",

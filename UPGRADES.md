@@ -1,3 +1,14 @@
+## 0.8.2 — Reported follows the Records commit
+
+A Report is answered with Reported only after its Records archive has been
+replaced. A failed write produces neither Reported nor Changed. If the caller
+has gone away after a successful commit, subscribers still receive Changed.
+
+The domain trace and its caller envelopes now come from library.ethos.
+Started carries UnixEpochNanoseconds rather than a bare integer. The trace
+reader opens this release's 0.8.2 file; historical traces remain untouched.
+The subscriber and Prepare wires and the 0.8.0 Records file are unchanged.
+
 ## 0.8.1 — Claude observations on nexus
 
 The daemon, translator and domain library ship together at 0.8.1. Claude now

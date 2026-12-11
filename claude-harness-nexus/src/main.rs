@@ -13,8 +13,8 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 
 use claude_harness_library::{
-    Call, Caller, Following_Data, Input, Installation_Data, MetaCall, Output, TRACE_VERSION, Trace,
-    meta,
+    Call, Caller, FollowedBatch, Following_Data, Input, Installation_Data, MetaCall, Output,
+    TRACE_VERSION, Trace, UnixEpochNanoseconds, meta,
 };
 use emission::{Translator, WatchConnection};
 use harness::FilePath;
@@ -80,9 +80,9 @@ impl ClaudeHarness {
                 self.trace(Trace::Call(call.clone()));
                 match call.input {
                     Input::Report(hook) => {
-                        // Reported acknowledges receipt, not a later write to Memory.
-                        let response = Output::Reported.write_to(&mut stream);
                         let changes = self.memory.commit(|records| records.report(&hook))?;
+                        // A failed reply must not suppress an already committed change.
+                        let response = Output::Reported.write_to(&mut stream);
                         self.publish(changes);
                         match hook {
                             claude_harness_library::Hook::SessionStart(_) => {
@@ -143,10 +143,10 @@ impl ClaudeHarness {
             }
             Arrival::Following(connection, following) => {
                 if connection.current(&self.translator.watches) {
-                    self.trace(Trace::Following(
-                        connection.flow_id.clone(),
-                        following.clone(),
-                    ));
+                    self.trace(Trace::Following(FollowedBatch {
+                        flow_id: connection.flow_id.clone(),
+                        followed_rows: following.clone(),
+                    }));
                     let changes = self
                         .memory
                         .commit(|records| records.following(&connection.flow_id, following))?;
@@ -190,9 +190,9 @@ impl ClaudeHarness {
         let started = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default();
-        nexus.trace(Trace::Started(
+        nexus.trace(Trace::Started(UnixEpochNanoseconds(
             started.as_nanos().try_into().unwrap_or(i64::MAX),
-        ));
+        )));
         nexus.translator.watch(&nexus.memory.records);
         for arrival in arrivals {
             if let Err(error) = nexus.receive(arrival) {
