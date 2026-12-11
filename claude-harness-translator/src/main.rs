@@ -4,22 +4,20 @@
 //! emission socket takes each emission on its own connection.
 
 use std::io::{Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::thread;
 
-use claude_harness_process::*;
-use process::Caller;
+use claude_harness_library::*;
 use claude_harness_translator::{Translatable, caller, follow, install, itself};
 use datom_codec::Datomizable;
 use protos::{Protosizable, Textualizable};
 use rustix::event::{PollFd, PollFlags};
 use transport::{Framed, Place, Placed};
+use nexus_serving::{OwnedListener, SocketBinding};
 
-fn listen(place: &Place, placed: Placed) -> std::io::Result<UnixListener> {
-    let path = place.path(placed);
-    let _ = std::fs::remove_file(&path);
-    UnixListener::bind(path)
+fn listen(place: &Place, placed: Placed) -> std::io::Result<OwnedListener> {
+    OwnedListener::bind(place.path(placed))
 }
 
 fn report(mut hook_stream: UnixStream, place: &Place) {
@@ -88,8 +86,8 @@ where
 }
 
 /// Once its sockets listen, the translator tells its Nexus so, and the Nexus
-/// gives each record that has a process and no living one its process again.
-/// A Nexus that is down is told nothing: it bears them at its own start.
+/// reconnects the stored watches not already following their files.
+/// A Nexus started later reads those watches from its own memory.
 fn listening(place: &Place) {
     let (Ok(caller), Ok(mut nexus)) = (itself(), UnixStream::connect(place.path(Placed::NexusSocket))) else { return };
     if (Call { caller, input: Input::Listening }).write_to(&mut nexus).is_ok() {
@@ -97,10 +95,10 @@ fn listening(place: &Place) {
     }
 }
 
-fn serve_texts(texts: UnixListener, place: &Place, serve: fn(UnixStream, &Place)) {
+fn serve_texts(texts: OwnedListener, place: &Place, serve: fn(UnixStream, &Place)) {
     let place = place.clone();
     thread::spawn(move || {
-        for stream in texts.incoming().flatten() {
+        for stream in texts.listener().incoming().flatten() {
             let place = place.clone();
             thread::spawn(move || serve(stream, &place));
         }
@@ -134,7 +132,7 @@ fn main() -> ExitCode {
     };
     let emitting = place.clone();
     thread::spawn(move || {
-        for mut stream in emissions.incoming().flatten() {
+        for mut stream in emissions.listener().incoming().flatten() {
             let place = emitting.clone();
             thread::spawn(move || match Emission::read_from(&mut stream) {
                 Ok(Some(Emission::Follow(emission))) => {
@@ -158,7 +156,7 @@ fn main() -> ExitCode {
     serve_texts(meta_texts, &place, |text, place| {
         serve_text::<meta::Input, MetaCall, meta::Output>(text, place, Placed::MetaSocket, |caller, meta_input| MetaCall { caller, meta_input })
     });
-    for stream in hooks.incoming().flatten() {
+    for stream in hooks.listener().incoming().flatten() {
         report(stream, &place);
     }
     ExitCode::SUCCESS

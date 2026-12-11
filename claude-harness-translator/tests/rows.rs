@@ -2,7 +2,7 @@
 //! as the harness evidence (flows/6fa457/harness-evidence/claude.md, 4a17 and
 //! 8hpf) records them, and how the translator reads them.
 
-use claude_harness_process::Row;
+use claude_harness_library::Row;
 use claude_harness_translator::Translatable;
 use harness::{Compaction, Tokens, Trigger};
 

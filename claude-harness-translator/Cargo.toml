@@ -1,14 +1,14 @@
 [package]
 name = "claude-harness-translator"
-version = "0.1.0"
+version = "0.8.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-process = { package = "process-library", git = "https://github.com/LiGoldragon/process-library", rev = "63bca61d040830d2c409c91a3a93a4bd934c75ff", features = ["datom"] }
-claude-harness-process = { path = "../claude-harness-process", features = ["datom"] }
+claude-harness-library = { path = "../claude-harness-library", features = ["datom"] }
 transport = { path = "../transport" }
+nexus-serving.workspace = true
 harness = { package = "harness-nexus-library", git = "https://github.com/LiGoldragon/harness-nexus-library", rev = "ae7e008700972b7f033de6ba94c36e6c49fc93f8", features = ["datom"] }
 datom-codec = { workspace = true }
 protos = { workspace = true }

@@ -1,5 +1,5 @@
 {
-  description = "The Claude Harness Nexus, built on the process manager and the translator.";
+  description = "The Claude Harness Nexus, its domain observations and translator.";
 
   inputs.base.url = "github:LiGoldragon/build-base";
 

@@ -1,6 +1,6 @@
 //! What the transcript's interrupted and compacted rows tell the state.
 
-use claude_harness_process::*;
+use claude_harness_library::*;
 use harness::{BackgroundWork, Compaction, Description, Event, Flow, Observable, Observed, State, Tokens, Transitionable, Trigger, WorkId, WorkKind};
 
 fn observed() -> Observed {

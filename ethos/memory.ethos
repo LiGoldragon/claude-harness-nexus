@@ -1,14 +1,8 @@
 Memory
-[ harness:[ Event FilePath Observed ]
+[ harness:[ FilePath ]
   flow:[ FlowId ]
-  claude_harness:[ Offset ReadFrom ]
-  claude_harness:processes:[ Changed ]
-  claude_harness:meta:[ Set ] ]
-[ Watch.{ FlowId FilePath ReadFrom }
-  Observed
-  Keep.Set ]
-[ Observe.{ FlowId Vector<Event> Option<Offset> }
-  Recall.{} ]
-[ Observation.Vector<Changed>
-  Recollection.Vector<Observed> ]
+  claude_harness:[ ReadFrom ] ]
+[ Watch.{ FlowId FilePath ReadFrom } ]
+[]
+[]
 []

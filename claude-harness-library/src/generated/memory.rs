@@ -1,0 +1,17 @@
+#![allow(
+    dead_code,
+    non_camel_case_types,
+    non_snake_case,
+    unused_extern_crates,
+    clippy::type_complexity
+)]
+#[rustfmt::skip]
+extern crate alloc;
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub struct Watch {
+    pub flow_id: flow::FlowId,
+    pub file_path: harness::FilePath,
+    pub read_from: claude_harness::ReadFrom,
+}

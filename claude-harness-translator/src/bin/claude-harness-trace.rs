@@ -1,13 +1,11 @@
-//! Reads the Nexus's archived trace, as Signal, and writes it out as datom,
-//! one line for each birth, gift, taking and end.
+//! Reads this release's domain trace as Signal and prints each record as Datom.
 
 use std::fs::File;
 use std::io::BufReader;
 use std::process::ExitCode;
 
-use claude_harness_process::{Process, VERSION};
+use claude_harness_library::{TRACE_VERSION, Trace};
 use datom_codec::Datomizable;
-use process::Traced;
 use protos::{Protosizable, Textualizable};
 use transport::{Framed, Place, Placed};
 
@@ -19,7 +17,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut archive = match File::open(place.path(Placed::Trace(VERSION))) {
+    let mut archive = match File::open(place.path(Placed::Trace(TRACE_VERSION))) {
         Ok(file) => BufReader::new(file),
         Err(error) => {
             eprintln!("{error}");
@@ -27,7 +25,7 @@ fn main() -> ExitCode {
         }
     };
     loop {
-        match Traced::<Process>::read_from(&mut archive) {
+        match Trace::read_from(&mut archive) {
             Ok(Some(trace)) => println!("{}", trace.datomize(vec![]).protosize().textualize()),
             Ok(None) => return ExitCode::SUCCESS,
             Err(error) => {

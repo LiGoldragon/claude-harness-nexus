@@ -1,6 +1,6 @@
 //! What a session's start tells the state, by how it started.
 
-use claude_harness_process::*;
+use claude_harness_library::*;
 use harness::{Event, Flow, FilePath, Identifiable, Observable, Observed, SessionId, State, Tokens, Transitionable};
 
 fn start(source: Source) -> Hook {
