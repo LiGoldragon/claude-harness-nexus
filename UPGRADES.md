@@ -1,5 +1,48 @@
 # Upgrades
 
+## 1.1.4 — a revision: one writer's staging, a failed deferred reset followed still, Resume in progress, List against what changed
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.3 is read as it is, and a 1.1.3 peer and a
+1.1.4 peer speak the same wire. Every member is 1.1.4. The fixes of audit 6nbp
+N1, N5, N6 and N7, to harness-nexus 1.4.0 and claude-harness-nexus 0.5.0.
+
+| Greeting | 1.1.3 | 1.1.4 |
+|---|---|---|
+| public socket | `7020226852824623144` | `7020226852824623144` (unchanged) |
+| meta socket | `8580158156383025873` | `8580158156383025873` (unchanged) |
+| the Capsule, as this Nexus greets it | `3201765465725208255` | `3201765465725208255` (unchanged) |
+
+- **N5, the configuration tool leaves the Nexus's staging file alone.**
+  `MatrixFile::create` first looks for a Matrix file, and where one is there
+  it writes nothing and answers `Present`. Otherwise it stages its archive
+  under a name of its own, `<file>.created-<its process id>`, opened only
+  where nothing has that name, never the `<file>.next` the Nexus's `write`
+  stages in; then it hard-links it into place (the kernel still refuses where
+  a file came there meanwhile) and removes its own name. One `Staging` type in
+  the wire says where each writer stages.
+- **N1, a deferred reset whose Close fails leaves the session followed.** The
+  loop that began it goes on while the loop is current and the session's
+  harness is up, as after a `Quiet` Follow, so no loop entry is left with no
+  loop behind it; the failure is reported on standard error, as before. Where
+  the reset brought a pane up, or left none, the loop ends as before.
+- **N6, a Resume is marked in progress as a reset is.** The resets in progress
+  become the resets and Resumes in progress (`Claude::in_progress`, in place
+  of `Claude::resets_in_progress`): one per session, decided under the lock.
+  A Resume or a HarnessReset that lands while one is in progress starts
+  nothing, so two Resumes never start two panes. A Stop or an End that lands
+  meanwhile supersedes the Resume: the pane its Start brought up is closed
+  again, and what it drops is reported, by the one path that applies the
+  Start of a reset or a Resume (`raised`). A superseded Resume answers
+  `Resumed`, as a superseded reset answers `Reset`.
+- **N7, a List applies the Capsule's answer against what changed.** It
+  remembers the panes held when it asked, and under the second lock clears
+  only such a pane the Capsule did not list; a pane a Resume or a reset
+  started meanwhile is left as it is.
+- **Pins.** Unchanged: capsule-nexus `e2edf14`, message-nexus `2192306`,
+  harness-nexus-library `1baa0d9`, signal `f8483cd`, nexus `7708f8f`,
+  translator `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.3 — the real message contract and Loom library, from message-nexus
 
 **Move all peers together; a 1.1.2 peer does not greet.** Capsule 1.2.4 takes

@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.3
+# Claude Harness Nexus 1.1.4
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -16,6 +16,10 @@ one is `Unconfigured`, and a first configuration that has one does not start
 the Nexus. In 1.1.3, on Capsule 1.2.4, the Loom's library and the message
 contract are the real ones, from message-nexus 0.1.0, in place of the Capsule's
 stand-ins: the Nexus's code is unchanged, and its greeting of the Capsule moves.
+In 1.1.4 the configuration tool stages its first file under a name of its own,
+after it finds no Matrix file there; a deferred reset whose Close fails leaves
+the session followed; a Resume is marked in progress as a reset is; and a List
+applies the Capsule's answer only to the panes held when it asked.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -77,9 +81,14 @@ answers `Unconfigured`, and nothing changes, in the file or in memory.
 
 **One writer.** The Nexus alone writes its Matrix file. It starts only from
 one, which `claude-harness-configuration` writes where there is none, the
-first configuration: archived beside the path and hard-linked to it, which the
-kernel refuses where a file is there. Where one is there the tool refuses and
-says so; every change after is a `Configure` on meta. A session kept up, with
+first configuration. The tool first looks: where a file is there it writes
+nothing, refuses and says so. Otherwise it archives the Matrix beside the path
+under a name of its own (`<file>.created-<its process id>`, made only where
+nothing has that name), never the `<file>.next` the Nexus stages each rewrite
+in, so a tool run against a live Nexus neither truncates nor removes the file
+the Nexus is writing; then it hard-links it to the path, which the kernel
+refuses where a file came there meanwhile, and removes its own name. Every
+change after is a `Configure` on meta. A session kept up, with
 a pane, is followed again when the Nexus starts.
 
 **A file of an earlier format is refused.** Nothing is upgraded: the 1.0 line
@@ -102,11 +111,11 @@ when it has none.
 |---|---|---|---|---|
 | `Start` | `Start` in the configured `Session`, the thread's name, `Claude`, the model with its effort, the directory, `Some.Begin.<id>` | `Mint` first, then the session's Follow | joins: Dry, with its pane, offset 0 | `Started`; `Unlaunchable`; `Refused.n` |
 | `Adopt` | none | the session's Follow, from offset 0 | joins: Dry, with the pane given or none | `Adopted` |
-| `Stop` | `Close` where it has a pane and no reset in progress | none | pane `None`, before the Close; its state rests (`State::down`); no Follow; a reset kept or in progress is dropped | `Stopped`; `Refused.n` |
-| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane or a reset in progress | then Follow from the offset kept; with a pane, a Follow that ended, again | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
-| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now; a reset in progress: none | its Follow, again; waiting, a Follow that ended, again | its id joins `Resets` until its next Rested; its new pane, or `None` where the Start fails; no pane: nothing | `Reset`, when done or kept; `Unlaunchable`; `Refused.n` |
-| `End` | `Close` where it has a pane and no reset in progress | none | leaves, before the Close; a last `Changed` tells it `Ended`; a reset kept or in progress is dropped | `Ended`; `Refused.n` |
-| `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | a pane the Capsule no longer lists: `None`, rested; a pane it lists whose Follow ended: followed again | `Listed`; `Refused.n` |
+| `Stop` | `Close` where it has a pane and no reset or Resume in progress | none | pane `None`, before the Close; its state rests (`State::down`); no Follow; a reset kept, or a reset or Resume in progress, is dropped | `Stopped`; `Refused.n` |
+| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane or a reset or Resume in progress | then Follow from the offset kept; with a pane, a Follow that ended, again | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
+| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now; a reset or Resume in progress: none | its Follow, again; waiting, a Follow that ended, again | its id joins `Resets` until its next Rested; its new pane, or `None` where the Start fails; no pane: nothing | `Reset`, when done or kept; `Unlaunchable`; `Refused.n` |
+| `End` | `Close` where it has a pane and no reset or Resume in progress | none | leaves, before the Close; a last `Changed` tells it `Ended`; a reset kept, or a reset or Resume in progress, is dropped | `Ended`; `Refused.n` |
+| `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | applied under the lock to the panes held when it asked: such a pane the Capsule no longer lists is `None`, rested; a pane started since is left as it is; a pane it lists whose Follow ended is followed again | `Listed`; `Refused.n` |
 | `Subscribe` | none | none | none | `Subscribed`, then `Changed` and `Failed` |
 
 An input that names a session not kept answers `Unknown`, before any call. A
@@ -133,20 +142,31 @@ told, and no `Failed`.
 
 A reset is decided under the lock that holds the Matrix, and marked in
 progress there, at once or by the loop that reads the session's next Rested.
-Its Close and its Start are made without the lock, and what each answered is
-applied under it, against what landed meanwhile:
+A `Resume` of a session without a pane is decided, and marked in progress, the
+same way; a session has one reset or Resume in progress at most. Each Close
+and Start is made without the lock, and what it answered is applied under it,
+against what landed meanwhile (one path applies the Start of either):
 
-- A `Stop` or an `End` that lands while a reset is in progress takes the pane
-  to `None`, or the session out, at once, and supersedes the reset: the reset
-  goes no further, starts nothing after its Close, and closes again a pane its
-  Start brought up. The `Stop` or `End` closes nothing itself, since the reset
-  closes what it holds, and answers `Stopped` or `Ended`; a reset carried out
-  at once that it superseded answers `Reset`.
-- A `Resume` that lands while a reset is in progress starts nothing: the
-  harness is on its way up. A `HarnessReset` then does nothing either.
-- What a reset path drops is reported on standard error: a kept reset that
-  failed, a reset superseded, a pane it started and closed again, and a pane
+- A `Stop` or an `End` that lands while a reset or a Resume is in progress
+  takes the pane to `None`, or the session out, at once, and supersedes it: it
+  goes no further, a reset starts nothing after its Close, and the pane its
+  Start brought up is closed again. The `Stop` or `End` closes nothing itself,
+  since what is in progress closes what it holds, and answers `Stopped` or
+  `Ended`; a reset carried out at once that it superseded answers `Reset`, and
+  a Resume `Resumed`.
+- A `Resume` that lands while a reset or a Resume is in progress starts
+  nothing: the harness is on its way up, so two Resumes never start two panes.
+  A `HarnessReset` then does nothing either.
+- A reset kept for the session's next Rested whose Close fails leaves the
+  pane, and the loop that began it, as they were: the loop goes on following
+  the session while its harness is up, and the failure is reported.
+- What a reset or a Resume drops is reported on standard error: a kept reset
+  that failed, one superseded, a pane it started and closed again, and a pane
   whose Close failed, which may still run with no session kept in it.
+
+A `List` asks the Capsule without the lock and applies its answer under it, to
+the panes the sessions held when it asked: a pane started meanwhile, by a
+Resume or a reset, is not among them, and is left as it is.
 
 ## Following
 
@@ -194,7 +214,9 @@ the Follow time is quiet, and followed no more.
 
 A `HarnessReset` that waits is done by the loop that applies the event
 bringing the session to Rested: it closes the pane and starts another, which
-begins a loop of its own, and this one ends.
+begins a loop of its own, and this one ends. Where its Close fails the pane is
+kept and this loop goes on, so a session whose harness is up is followed
+still.
 
 ## Subscribing
 
