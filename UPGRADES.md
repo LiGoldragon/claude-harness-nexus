@@ -1,5 +1,31 @@
 # Upgrades
 
+## 1.1.2 — a revision: a Follow time of zero or less is not kept
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.0 and 1.1.1 is read as it is (one whose Follow
+time is zero or less is refused, which the 1.1 line allowed), and a 1.1.1 peer
+and a 1.1.2 peer speak the same wire. Every member is 1.1.2. To harness-nexus
+1.4.0, as it bears on this Nexus, with claude-harness-nexus 0.5.0 otherwise.
+
+| Greeting | 1.1.1 | 1.1.2 |
+|---|---|---|
+| public socket | `-6230798714045053707` | `-6230798714045053707` (unchanged) |
+| meta socket | `8367832338293513020` | `8367832338293513020` (unchanged) |
+| the Capsule, as this Nexus greets it | `-3614506294519479433` | `-3614506294519479433` (unchanged) |
+
+- **`Configure.FollowTime` of zero or less is `Unconfigured`.** Nothing
+  changes, in the file or in memory; the Nexus says so on standard error.
+- **A first configuration that has one does not start the Nexus.** The Matrix
+  file is refused when it is read (`MatrixFileError::FollowTimeNotKept`), so
+  the Nexus does not start and says why on stderr; and the configuration tool
+  refuses to write it, writing nothing.
+- **One place says what is kept.** `claude_harness::FollowTime::is_kept`
+  (above zero) is used by the Configure, the file's reading and its creation.
+- The pins are unchanged: harness-nexus-library `1baa0d9`, capsule-nexus
+  `7710542` (Capsule 1.2.3), signal `f8483cd`, nexus `7708f8f`, translator
+  `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.1 — a revision: the tests move to claude-harness-nexus-tests
 
 **Nothing moves together.** No contract, no file format and no behaviour

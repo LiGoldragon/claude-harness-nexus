@@ -20,6 +20,20 @@ pub mod emission;
 #[cfg(feature = "claude")]
 pub mod claude;
 
+/// What a Follow time may be: a Follow waits for its time at most, and a time
+/// of zero or less is no time to wait, so it is not kept. Written once, here,
+/// for the Nexus's Configure, the Matrix file's reading and its creation.
+pub trait FollowTime {
+    /// Whether it is a Follow time that is kept: above zero.
+    fn is_kept(&self) -> bool;
+}
+
+impl FollowTime for capsule::signal::Milliseconds {
+    fn is_kept(&self) -> bool {
+        self.0 > 0
+    }
+}
+
 /// The translator carries each call to the Nexus as it was read: the Nexus's
 /// sockets keep nobody out, so the caller goes no further. The bare signal is
 /// the call, as the Communication Nexus's is.

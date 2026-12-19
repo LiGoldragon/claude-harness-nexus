@@ -49,6 +49,7 @@ use claude_harness::emission::{
 use claude_harness::matrix::Kept;
 use claude_harness::meta::Set;
 use claude_harness::signal::{Adopt_Data, Failed_Data, Observed, Output, Start_Data};
+use claude_harness::FollowTime;
 use claude_harness_nexus_wire::matrix_file::{Matrix, MatrixFile};
 use claude_harness_nexus_wire::{ClaudeHarnessNexus, ValidAdmission};
 use harness::{Event, Launch, Offset, SessionId, State, Tokens, WorkId};
@@ -1084,11 +1085,21 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
 /// it lives, under the one lock. A Matrix that cannot be written is
 /// `Unconfigured`, and nothing changes, in the file or in memory. New
 /// transcripts are followed: each session up whose Follow ended is followed
-/// again. A new Follow time is read into the next Follow of each session.
+/// again. A new Follow time is read into the next Follow of each session; one
+/// of zero or less is not kept: it is `Unconfigured`, and nothing changes.
 impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
     for Claude<Carrying, Calling>
 {
     fn configure(&self, set: &Set) -> Result<Set, claude_harness::meta::Output> {
+        if let Set::FollowTime(milliseconds) = set {
+            if !milliseconds.is_kept() {
+                eprintln!(
+                    "Claude Harness Nexus does not keep a Follow time of {} or less: nothing changes",
+                    milliseconds.0
+                );
+                return Err(claude_harness::meta::Output::Unconfigured);
+            }
+        }
         let mut working = self.working();
         let mut configured = working.matrix.clone();
         match set {

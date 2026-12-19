@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.1
+# Claude Harness Nexus 1.1.2
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -10,7 +10,10 @@ claude-harness-nexus 0.5.0 and harness-nexus 1.3.0: each Follow carries its own
 time and ends `Quiet`, meta answers `Unconfigured`, the Nexus alone writes its
 Matrix file, a subscriber is given each session's newest alone, and Claude's
 rows for a failed turn and for background work are read. In 1.1.1 its tests
-move to claude-harness-nexus-tests, and nothing it does changes.
+move to claude-harness-nexus-tests, and nothing it does changes. In 1.1.2, on
+harness-nexus 1.4.0, a Follow time of zero or less is not kept: `Configure` of
+one is `Unconfigured`, and a first configuration that has one does not start
+the Nexus.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -83,7 +86,7 @@ Matrix when it starts, as the current format alone; a file that does not
 restore as one (a 1.0 file, whose configuration has no Follow time, or any
 other) is refused, the Nexus does not start and says why on stderr, and the
 place gets a new file from `claude-harness-configuration`, the Follow time set
-there. No time is written in code, and none is borrowed from the admission or
+there (above zero: a file whose Follow time is zero or less is refused too). No time is written in code, and none is borrowed from the admission or
 anywhere else. The file carries no marker of its format, and the nexus
 library offers no file that begins with the digest of the type it holds, so an
 earlier file is told only by failing to restore as the current one.
@@ -168,6 +171,13 @@ longer than its time on a session that is stopped, ended or gone: the loop,
 its connection, the translator's thread and its inotify instance end within
 one Follow time of the harness going down. Nothing else ends a Follow.
 
+The Follow time is above zero. A `Configure.FollowTime` of zero or less is
+answered `Unconfigured` (reported on standard error), and nothing changes, in
+the file or in memory. A Matrix file whose configuration has one is refused
+when it is read, so the Nexus does not start on it, and the configuration tool
+refuses to write one. What is above zero is written once, in the contract
+(`FollowTime::is_kept`), and the three places use it.
+
 Each loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List that
 finds the pane gone makes it stale, and a Follow that answers late is dropped
 unread, to be read again from the offset kept. A Follow that is `Unfollowed`,
@@ -250,7 +260,8 @@ rest of it.
 The shared serving does both sockets. The bare contract is the call on each.
 The public socket's transport bounds are the pair's admission; nobody is kept
 out of it. The meta socket carries `Configure` only, answered `Configured` or
-`Unconfigured`.
+`Unconfigured`: the latter where the Matrix file cannot be written, or the
+Follow time is zero or less.
 
 ## Not done
 
@@ -259,6 +270,4 @@ out of it. The meta socket carries `Configure` only, answered `Configured` or
 - The Capsule pinned here (`7710542`, 1.2.3) takes its signal bare, and the
   Nexus greets with its digest. A live call needs the Capsule at 1.2.1 or
   later.
-- A Follow time of zero, or below, is quiet at once, and a session up is
-  then followed without pause; nothing refuses it.
 - No live Claude has been run against it.
