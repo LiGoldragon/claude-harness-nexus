@@ -152,7 +152,11 @@ impl Usage {
 }
 
 /// The notice Claude enqueues when work begun in the background ends: each
-/// task it names, with the status it ended in.
+/// task it names, with the status it ended in. Every task id in it is ended,
+/// whatever it begins with: an end of an id the session never started, as the
+/// summary Claude tells on resume names (`__orphan_summary__:shell`, which
+/// Claude says is no task), or one begun in a copy of the session, changes
+/// nothing, which the harness library's `State::after` sees to.
 struct TaskNotification<'a> {
     text: &'a str,
 }
@@ -162,9 +166,6 @@ impl<'a> TaskNotification<'a> {
     const STATUS: &'static str = "<status>";
     const TASK_OPENING: &'static str = "<task-id>";
     const TASK_CLOSING: &'static str = "</task-id>";
-    /// Ids that name no work begun here: those of a summary told, on resume,
-    /// for several ids at once, and those of a Monitor that has no start.
-    const UNSTARTED: [&'static str; 2] = ["__orphan_summary__:", "s"];
 
     /// The notice the text is, where it is one that tells an end: a notice
     /// with no status tells progress.
@@ -179,12 +180,7 @@ impl<'a> TaskNotification<'a> {
             .skip(1)
             .filter_map(|rest| rest.split_once(Self::TASK_CLOSING))
             .map(|(id, _)| id.trim())
-            .filter(|id| {
-                !id.is_empty()
-                    && !Self::UNSTARTED
-                        .iter()
-                        .any(|unstarted| id.starts_with(unstarted))
-            })
+            .filter(|id| !id.is_empty())
             .map(|id| Event::WorkEnded(WorkId(id.to_owned())))
             .collect()
     }

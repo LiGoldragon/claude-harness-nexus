@@ -1,5 +1,41 @@
 # Upgrades
 
+## 1.1.6 — a revision: the rows of background work read as real transcripts write them (audit 6nbp N8)
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.5 is read as it is, and a 1.1.5 peer and a
+1.1.6 peer speak the same wire. Every member is 1.1.6. The tests are
+claude-harness-nexus-tests 0.1.3.
+
+| Greeting | 1.1.5 | 1.1.6 |
+|---|---|---|
+| public socket | `7020226852824623144` | `7020226852824623144` (unchanged) |
+| meta socket | `8580158156383025873` | `8580158156383025873` (unchanged) |
+| the Capsule, as this Nexus greets it | `3201765465725208255` | `3201765465725208255` (unchanged) |
+
+- **N8, no prefix rule.** The translator ended every task id of a notice
+  except those opening `__orphan_summary__:` or `s`; the `s` was a meaning
+  held in a literal, and any started work whose id began with `s` would never
+  have ended, its session Waiting for good and a deferred reset never firing.
+  Now an enqueued `<task-notification>` that holds a `<status>` ends every
+  `<task-id>` in it (`UNSTARTED` is gone). Work is started only by the
+  `toolUseResult` rows the code reads (a shell's `backgroundTaskId`, a
+  subagent's `agentId` with `async_launched`, a monitor's `taskId` with
+  `persistent` and `timeoutMs`). An end of an id the session never started,
+  `__orphan_summary__:shell` and the ids of a copy of the session among
+  them, changes nothing: the harness library's `State::after` removes from
+  the work in flight only what is there (library 1.0.2, unchanged), so no
+  code of the Nexus is added for it.
+- **Found from real transcripts** (4399 Claude Code files, 2.1.284 to
+  2.1.353): the Failed row (`assistant`, `isApiErrorMessage`, `stop_reason`
+  not `tool_use`, which is the turn's end) is as the code reads it; the
+  `s…` ids are artifact watches that never carry a status; a monitor result
+  is exactly `taskId`, `persistent` and `timeoutMs`; no Workflow row exists.
+  DESIGN.md says so in place of "pending the research".
+- **Pins.** Unchanged: capsule-nexus `e2edf14`, message-nexus `2192306`,
+  harness-nexus-library `1baa0d9`, signal `f8483cd`, nexus `7708f8f`,
+  translator `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.5 — a revision: harness-nexus 1.5.0; every Failed told; nothing for the tests alone
 
 **Nothing moves together.** No contract, no file format and no greeting

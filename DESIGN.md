@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.5
+# Claude Harness Nexus 1.1.6
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -26,7 +26,11 @@ after the offset written are read again; a List tells every session, a Herdr
 session that refuses or gives no answer having its sessions told as they
 were; the Follow time bounds only a Follow let go, so it is set long, and a
 transcript once found is not searched for again; every `Failed` reaches a
-subscriber; and nothing of the Nexus is there for its tests alone.
+subscriber; and nothing of the Nexus is there for its tests alone. In 1.1.6
+the rows of a failed turn and of background work are read as real transcripts
+were found to write them (4399 transcripts read): a task's
+notice ends every task id in it, with no prefix rule, and an end of an id the
+session never started changes nothing.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -310,12 +314,24 @@ the translator's own:
 | `assistant`, `isApiErrorMessage` true, `message.stop_reason` not `tool_use` | `Failed`, the text of `message.content[0]`: it is the turn's end |
 | `assistant`, `isApiErrorMessage` true, `stop_reason` `tool_use` | none: a broken stream Claude recovers from |
 | `assistant`, with `message.usage` | `ContextSize`: `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens` |
-| `queue-operation`, `enqueue`, its `content` a `<task-notification>` holding a `<status>` | `WorkEnded`, for each `<task-id>` in it, but those opening `__orphan_summary__:` or `s` |
+| `queue-operation`, `enqueue`, its `content` a `<task-notification>` holding a `<status>` | `WorkEnded`, for each `<task-id>` in it |
 
 and drops every other row, and every row with `isSidechain` true. A
-`<task-notification>` with no `<status>` tells progress, not an end. Work a
-subagent began starts in its own file, which is not followed, and ends in the
-main one: that end is of no work in flight, and moves nothing. A `Failed`
+`<task-notification>` with no `<status>` tells progress, not an end: such are
+Monitor progress (`<event>`), the artifact watches' own notices (ids that begin
+`s`, which no row the translator reads starts, and which never carry a status)
+and the lifecycle notices that have no `<task-id>`. A status is one of
+`completed`, `failed`, `killed` or `stopped`, and each ends. No id is told by
+its spelling: the work started is told by the rows above alone (a shell's
+`b…`, a subagent's `a…`, a monitor's `b…`, as Claude Code allots them), and the
+end of an id that was never started, such as `__orphan_summary__:shell`, which
+Claude's own note calls an internal scan marker, or an id begun in a copy of
+the session, is no work in flight and changes nothing: the harness library's
+`State::after` drops from the work in flight only what is there, and moves a
+state only by an end that empties it. Work a subagent began starts in its own
+file, which is not followed, and ends in the main one: that end is of no work
+in flight, and moves nothing. A subagent told completed again after a
+continuation is such an end too. A `Failed`
 moves the state as a turn's end does; the Nexus tells it to subscribers as
 `Failed` beside the `Changed`. The harness library's `Event` has no `Started`
 or `Compacted`: a compaction row is dropped, and the context it leaves is told
@@ -363,8 +379,9 @@ Matrix file it writes.
 - The subscribers' mailbox is still this Nexus's own (`subscribers`):
   harness-nexus 1.5.0 has it written once, in the nexus library, which does
   not offer it yet.
-- The rows of work in the background, and the ids a task's notice names that
-  are of no work begun here (`__orphan_summary__:`, and those opening `s`),
-  are read as 1.1.0 reads them, pending the research of which rows tell them.
+- Claude Code's `Workflow` tool: no row of it was found in any transcript, so
+  no start of one is read. The rows read were found from 4399 transcripts, in
+  Claude Code 2.1.284 to 2.1.353; the ids' spelling is observed, not read from
+  source, which is a Bun bundle, and it is told by no code here.
 - The transcripts the translator remembers are kept for its life, one path
   for each session it followed: it is not told of a Stop or an End.
