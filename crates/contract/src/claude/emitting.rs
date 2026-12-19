@@ -3,8 +3,8 @@
 
 use super::transcript;
 use crate::emission::{
-    Emission, Emitted, Follow_Data, Following_Data, Following_Data_Followed_Data, Mint,
-    Minting_Data, Outcome,
+    Emission, Emitted, Follow, Following_Data, Following_Data_Followed_Data, Mint, Minting_Data,
+    Outcome,
 };
 use harness::SessionId;
 use nexus::Unobserved;
@@ -46,7 +46,7 @@ impl Emittable for Mint {
     }
 }
 
-impl Emittable for Follow_Data {
+impl Emittable for Follow {
     type Outcome = <Self as Emitted>::Outcome;
 
     /// The transcript's rows after the offset, as events, once it grows by a

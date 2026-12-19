@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.8
+# Claude Harness Nexus 1.2.0
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -35,7 +35,14 @@ Claude's transcript tells is read exactly: a monitor's result is its `taskId`,
 `persistent` and `timeoutMs` alone, and a `Failed` row's failure is
 `message.content[0].text` alone. In 1.1.8 the pins move to Capsule 1.2.5 and
 message-nexus 0.2.0, one revision of each in the lock, and nothing the Nexus
-does changes.
+does changes. In 1.2.0 the Nexus moves onto Ethos Zero 52.0.1, Signal 18, Nexus
+0.18, the translator at 0.14.1 (sub-crates at `ff0629a`, the root held at
+`6c878ba`), harness-nexus-library 1.1.0, signal-message-nexus (`message` 0.2.0,
+`loom` 1.3.0) and Capsule 1.3.1: every generated type bears its own
+`Contracted` digest, each `Input` bears a `Greeting` composed of its own and
+its `Output`'s, and the emission's `Follow` request is named `Follow` (it was
+`Follow_Data`). The wire moves, so every peer moves with it; the Matrix file's
+shape does not, and no subversion is cut.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -60,7 +67,7 @@ flowchart LR
   Vision translator 0 draws a Nexus's call to another Nexus as "signal,
   directly, never a translator", so the call is made from the Nexus
   (`CapsuleLane`, over `nexus-querying`: one connection for each call,
-  greeted with the digest of the Capsule's own signal, one query, its answer
+  greeted with the Capsule's own greeting (`<capsule::signal::Input as Greeting>::GREETING`), one query, its answer
   read to the exchange's end), and not as an emission. A call whose socket
   cannot be reached, whose greeting is refused or whose query cannot be written
   whole is `Unobserved.Unsubmitted`: nothing was done. A call that ends
@@ -377,9 +384,9 @@ Matrix file it writes.
 
 - The Capsule's socket is derived from the place, not configured: a Capsule
   in another place cannot be called. The Notion's meta `Set` does not name it.
-- The Capsule pinned here (`e536d5d`, 1.2.5) takes its signal bare, and the
-  Nexus greets with its digest (`3201765465725208255`). A live call needs the
-  Capsule at 1.2.5.
+- The Capsule pinned here (`f779ba5`, 1.3.1) takes its signal bare, and the
+  Nexus greets it with `1933157206963538476`. A live call needs the Capsule at
+  1.3.0.
 - No live Claude has been run against it.
 - The subscribers' mailbox is still this Nexus's own (`subscribers`):
   harness-nexus 1.5.0 has it written once, in the nexus library, which does

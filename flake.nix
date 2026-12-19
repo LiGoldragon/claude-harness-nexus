@@ -1,11 +1,11 @@
 {
-  description = "Claude Harness Nexus 1.1.8 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
+  description = "Claude Harness Nexus 1.2.0 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
     # The generator that regenerates each committed contract for its check.
     ethos-zero = {
-      url = "github:LiGoldragon/ethos-zero";
+      url = "github:LiGoldragon/ethos-zero/ffd49c26c51d53ac1fd7d0cab50c383ac4ac3405";
       inputs.base.follows = "base";
     };
   };

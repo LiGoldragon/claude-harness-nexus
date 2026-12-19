@@ -1,6 +1,6 @@
 [package]
 name = "claude-harness-nexus"
-version = "1.1.8"
+version = "1.2.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false

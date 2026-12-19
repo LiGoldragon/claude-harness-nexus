@@ -49,7 +49,7 @@ pub use subscribers::{ObservedSessions, Subscribers, Told};
 
 use capsule::signal::{Directory, Harness, Known, Model, Pane, Session};
 use claude_harness::emission::{
-    Emission, Follow_Data, Following_Data, Following_Data_Followed_Data, Minting_Data, Outcome,
+    Emission, Follow, Following_Data, Following_Data_Followed_Data, Minting_Data, Outcome,
 };
 use claude_harness::matrix::Kept;
 use claude_harness::meta::Set;
@@ -143,7 +143,7 @@ pub trait Capsuling: Send + Sync + 'static {
 }
 
 /// The Capsule Nexus's public socket, called by Signal: each call is one
-/// connection, greeted with the Capsule's contract digest, one query, and its
+/// connection, greeted with the Capsule's greeting, one query, and its
 /// answer read to the exchange's end, within the admission.
 pub struct CapsuleLane {
     socket: PathBuf,
@@ -645,7 +645,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                 if !working.current(&session, epoch) {
                     return;
                 }
-                Follow_Data {
+                Follow {
                     transcripts: working.matrix.configuration.transcripts.clone(),
                     session_id: session.clone(),
                     offset: kept.offset,
