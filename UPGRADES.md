@@ -1,5 +1,40 @@
 # Upgrades
 
+## 1.1.3 — the real message contract and Loom library, from message-nexus
+
+**Move all peers together; a 1.1.2 peer does not greet.** Capsule 1.2.4 takes
+its `message` and `loom` from message-nexus, and this Nexus follows it: the
+Matrix file is unchanged and is read as it is, and no code of the Nexus
+changes, so this is a revision. Every member is 1.1.3. The public socket
+greets with `7020226852824623144` and the meta socket with
+`8580158156383025873`, and the Capsule is greeted with `3201765465725208255`
+(each printed from this build's `DIGEST`); the old values are refused with the
+new digest. Move with Capsule 1.2.4.
+
+| Greeting | 1.1.2 | 1.1.3 |
+|---|---|---|
+| public socket | `-6230798714045053707` | `7020226852824623144` |
+| meta socket | `8367832338293513020` | `8580158156383025873` |
+| the Capsule, as this Nexus greets it | `-3614506294519479433` | `3201765465725208255` |
+
+- **The stand-ins give way to the real crates.** `capsule` is capsule-nexus
+  1.2.4 (`e2edf143424337cc974f2da8ff99a016830988f7`, branch `notion-capsule`);
+  `loom` 1.2.0 and `message` 0.1.0 are taken from message-nexus
+  (`github.com/LiGoldragon/message-nexus`, rev
+  `2192306ef1e1ab3716307fce382aa509b62f86fa`), in place of the stand-in crates
+  of capsule-nexus 1.2.3. `ThreadName` is the same type, moved whole; `Message`
+  is the real one (`Order`, `Question`, `Verbatim`, `Paraphrased`, `Notice`,
+  `Result`, each a `Letter`), which this Nexus names only through the Capsule's
+  contract. The lock holds one of each crate.
+- **Greetings.** The public signal's digest composes the loom's, which moves;
+  the meta digest composes the signal's and moves with it. The generated
+  contract code is unchanged (checked against Ethos Zero 41, `ab7a180`, by the
+  flake's generated-contract checks).
+- **Pins.** capsule-nexus `e2edf14`, message-nexus `2192306`;
+  harness-nexus-library `1baa0d9`, signal `f8483cd`, nexus `7708f8f`,
+  translator `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`,
+  as before.
+
 ## 1.1.2 — a revision: a Follow time of zero or less is not kept
 
 **Nothing moves together.** No contract, no file format and no greeting

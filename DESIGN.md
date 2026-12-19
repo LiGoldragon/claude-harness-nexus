@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.2
+# Claude Harness Nexus 1.1.3
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -13,7 +13,9 @@ rows for a failed turn and for background work are read. In 1.1.1 its tests
 move to claude-harness-nexus-tests, and nothing it does changes. In 1.1.2, on
 harness-nexus 1.4.0, a Follow time of zero or less is not kept: `Configure` of
 one is `Unconfigured`, and a first configuration that has one does not start
-the Nexus.
+the Nexus. In 1.1.3, on Capsule 1.2.4, the Loom's library and the message
+contract are the real ones, from message-nexus 0.1.0, in place of the Capsule's
+stand-ins: the Nexus's code is unchanged, and its greeting of the Capsule moves.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -267,7 +269,7 @@ Follow time is zero or less.
 
 - The Capsule's socket is derived from the place, not configured: a Capsule
   in another place cannot be called. The Notion's meta `Set` does not name it.
-- The Capsule pinned here (`7710542`, 1.2.3) takes its signal bare, and the
-  Nexus greets with its digest. A live call needs the Capsule at 1.2.1 or
-  later.
+- The Capsule pinned here (`e2edf14`, 1.2.4) takes its signal bare, and the
+  Nexus greets with its digest (`3201765465725208255`). A live call needs the
+  Capsule at 1.2.4.
 - No live Claude has been run against it.
