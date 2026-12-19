@@ -1,5 +1,41 @@
 # Upgrades
 
+## 1.1.1 — a revision: the tests move to claude-harness-nexus-tests
+
+**Nothing moves together.** No contract, no file format and no behaviour
+changes: the Matrix file of 1.1.0 is read as it is, and a 1.1.0 peer and a
+1.1.1 peer speak the same wire. Every member is 1.1.1. Audit A4, vision
+testing: a repository's tests live in a repository of their own, apart from
+the code they test.
+
+| Greeting | 1.1.0 | 1.1.1 |
+|---|---|---|
+| public socket | `-6230798714045053707` | `-6230798714045053707` (unchanged) |
+| meta socket | `8367832338293513020` | `8367832338293513020` (unchanged) |
+| the Capsule, as this Nexus greets it | `-3614506294519479433` | `-3614506294519479433` (unchanged) |
+
+- **The tests move.** Every `#[cfg(test)]` module (the daemon's, its
+  subscribers', the wire's, the Matrix file's, the transcript's and the
+  minting's), `crates/translator/tests/` and `proof/live-claude.sh` are
+  removed, and are in claude-harness-nexus-tests, which takes these crates by
+  git at a pinned commit and runs every one of them, each scenario in a
+  sandbox of its own. The dev-dependencies of the translator and the wire go
+  with them.
+- **What the tests need, exposed.** Three readings of what the Nexus holds,
+  which its tests read inside the crate before:
+  `Claude::sessions_followed()`, every session a loop follows now;
+  `Claude::resets_in_progress()`, every session whose harness reset is in
+  progress; and `Subscribers::subscriptions_held()`, how many subscriptions
+  are held. The transcript's `found` stays private: its test reads it
+  through `follow`.
+- **The gate.** `checks.default` keeps `cargo fmt`, each member built with
+  every feature and linted by clippy over every target, its documentation,
+  `Cargo.nix`, the crate pins and the generated contracts; the member checks
+  are the base's own check on every feature, which runs no test.
+- The pins are unchanged: harness-nexus-library `1baa0d9`, capsule-nexus
+  `7710542` (Capsule 1.2.3), signal `f8483cd`, nexus `7708f8f`, translator
+  `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.0 — a subversion: the Follow time, Unconfigured, one writer, the newest alone, Failed and background work
 
 **Move all peers together; a Matrix file of an earlier format is refused.** The

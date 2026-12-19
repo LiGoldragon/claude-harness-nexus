@@ -78,7 +78,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "claude-harness-contract"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "datom-codec",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-nexus"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "claude-harness-contract",
@@ -119,19 +119,11 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-nexus-translator"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
- "capsule-contract",
  "claude-harness-contract",
  "claude-harness-nexus-wire",
- "datom-codec",
- "harness-nexus-library",
- "loom",
- "message",
- "nexus",
  "nexus-exchange",
- "protos",
- "rkyv",
  "signal",
  "translator",
  "translator-client",
@@ -140,14 +132,11 @@ dependencies = [
 
 [[package]]
 name = "claude-harness-nexus-wire"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "claude-harness-contract",
  "harness-nexus-library",
- "loom",
- "message",
- "nexus",
  "nexus-exchange",
  "rkyv",
  "signal",

@@ -1,6 +1,6 @@
 [package]
 name = "claude-harness-nexus-translator"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 publish = false
 
@@ -17,17 +17,6 @@ shared-translator.workspace = true
 translator-client.workspace = true
 translator-serving.workspace = true
 signal.workspace = true
-
-[dev-dependencies]
-nexus.workspace = true
-claude-harness-contract = { path = "../contract" }
-rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-protos.workspace = true
-datom-codec.workspace = true
-capsule.workspace = true
-message.workspace = true
-harness.workspace = true
-loom.workspace = true
 
 [features]
 default = []

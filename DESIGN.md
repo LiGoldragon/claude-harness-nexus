@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.0
+# Claude Harness Nexus 1.1.1
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -9,7 +9,8 @@ as Notion claude-harness-nexus 0.4.0 keeps them. In 1.1.0, to Notion
 claude-harness-nexus 0.5.0 and harness-nexus 1.3.0: each Follow carries its own
 time and ends `Quiet`, meta answers `Unconfigured`, the Nexus alone writes its
 Matrix file, a subscriber is given each session's newest alone, and Claude's
-rows for a failed turn and for background work are read.
+rows for a failed turn and for background work are read. In 1.1.1 its tests
+move to claude-harness-nexus-tests, and nothing it does changes.
 
 ## One Nexus, one translator, and the Capsule
 

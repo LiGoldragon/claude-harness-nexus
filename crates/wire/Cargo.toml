@@ -1,6 +1,6 @@
 [package]
 name = "claude-harness-nexus-wire"
-version = "1.1.0"
+version = "1.1.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -13,11 +13,6 @@ signal.workspace = true
 nexus-exchange.workspace = true
 shared-translator.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-
-[dev-dependencies]
-loom.workspace = true
-message.workspace = true
-nexus.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -1,5 +1,5 @@
 {
-  description = "Claude Harness Nexus 1.1.0 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
+  description = "Claude Harness Nexus 1.1.1 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -66,29 +66,15 @@
       );
       workspace = base.lib.workspaceOutputs {
         inherit cargoNix;
-        # The tests are written for every feature on, as `cargo test
-        # --workspace --all-features` ran them.
+        # Each member built with every feature on, as `cargo clippy
+        # --all-targets --all-features` builds it, and linted in that one
+        # compilation: the base's own check, whose test build is linted. The
+        # tests live in claude-harness-nexus-tests, so it runs none.
         memberChecks =
-          { pkgs, workspace, check, ... }:
+          { workspace, check, ... }:
           lib.mapAttrs (
             name: member:
-            let
-              packageId = member.packageId;
-              features = lib.attrNames (workspace.internal.crates.${packageId}.features or { });
-              # The base's own test build, so its dependencies are the base's derivations.
-              tests = (check name features).tests;
-            in
-            pkgs.runCommand "check-${name}" { passthru = { inherit tests; }; } ''
-              cp -r ${tests.src} "$NIX_BUILD_TOP/source"
-              chmod -R u+w "$NIX_BUILD_TOP/source"
-              cd "$NIX_BUILD_TOP/source"
-              mkdir -p "$(cat ${tests}/target-tmpdir)"
-              for binary in ${tests}/tests/*; do
-                echo "running $(basename "$binary")"
-                "$binary"
-              done
-              touch $out
-            ''
+            check name (lib.attrNames (workspace.internal.crates.${member.packageId}.features or { }))
           ) workspace.workspaceMembers;
         extraChecks =
           { pkgs, workspace, toolchain, doc, ... }:

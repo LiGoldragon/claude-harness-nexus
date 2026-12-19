@@ -320,7 +320,7 @@ rec {
       };
       "claude-harness-contract" = rec {
         crateName = "claude-harness-contract";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "claude_harness";
@@ -416,7 +416,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         crateBin = [
           {
@@ -504,7 +504,7 @@ rec {
       };
       "claude-harness-nexus-translator" = rec {
         crateName = "claude-harness-nexus-translator";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         crateBin = [
           {
@@ -577,50 +577,6 @@ rec {
             usesDefaultFeatures = false;
           }
         ];
-        devDependencies = [
-          {
-            name = "capsule-contract";
-            packageId = "capsule-contract";
-            rename = "capsule";
-          }
-          {
-            name = "claude-harness-contract";
-            packageId = "claude-harness-contract";
-          }
-          {
-            name = "datom-codec";
-            packageId = "datom-codec";
-          }
-          {
-            name = "harness-nexus-library";
-            packageId = "harness-nexus-library";
-            rename = "harness";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "loom";
-            packageId = "loom";
-          }
-          {
-            name = "message";
-            packageId = "message";
-          }
-          {
-            name = "nexus";
-            packageId = "nexus";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "protos";
-            packageId = "protos";
-          }
-          {
-            name = "rkyv";
-            packageId = "rkyv";
-            usesDefaultFeatures = false;
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-        ];
         features = {
           "text" = [ "claude-harness-contract/claude" "shared-translator/text" "translator-client/datom" "translator-serving/text" ];
         };
@@ -628,7 +584,7 @@ rec {
       };
       "claude-harness-nexus-wire" = rec {
         crateName = "claude-harness-nexus-wire";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "claude_harness_nexus_wire";
@@ -670,21 +626,6 @@ rec {
             rename = "shared-translator";
             usesDefaultFeatures = false;
             features = [ "unix" ];
-          }
-        ];
-        devDependencies = [
-          {
-            name = "loom";
-            packageId = "loom";
-          }
-          {
-            name = "message";
-            packageId = "message";
-          }
-          {
-            name = "nexus";
-            packageId = "nexus";
-            usesDefaultFeatures = false;
           }
         ];
 

@@ -1,6 +1,6 @@
 # claude-harness-nexus
 
-The Claude Harness Nexus 1.1.0: the Nexus that keeps the sessions of Claude
+The Claude Harness Nexus 1.1.1: the Nexus that keeps the sessions of Claude
 Code, each in a pane of the Capsule's Herdr session, their state read from
 Claude's transcripts, and the translator that is the only part to read them.
 Drawn whole from Notion claude-harness-nexus 0.2.0, brought to 0.3.0 (with
@@ -103,9 +103,18 @@ the place gets a new file from this tool, the Follow time set there.
 
 ## Proof
 
-`cargo test --workspace --all-features` runs the tests against a fake Capsule,
-a fake emitter, a Capsule on a socket of its own and transcript files; no live
-Claude. `proof/live-claude.sh` is the live proof, on a herdr session of four
-random letters, a Capsule pair and this Nexus's pair; it starts a Claude
-session on `Haiku.Low`, lists, subscribes, stops, resumes, resets and ends it.
-It has not been run.
+The tests live apart, in
+[claude-harness-nexus-tests](https://github.com/LiGoldragon/claude-harness-nexus-tests),
+which takes these crates by git at a pinned commit: the Nexus against a
+scripted Capsule and emitter, a Capsule on a socket of its own, transcript
+files and the package's configuration tool, each scenario in a sandbox of its
+own; no live Claude. Its `proof/live-claude.sh` is the live proof, on a herdr
+session of four random letters, a Capsule pair and this Nexus's pair; it
+starts a Claude session on `Haiku.Low`, lists, subscribes, stops, resumes,
+resets and ends it. It has not been run.
+
+This repository's `checks.default` is its gate: `cargo fmt`, each member
+built with every feature and linted by clippy over every target
+(`-D warnings`), its documentation built, `Cargo.nix` and the crate pins
+checked, and each generated contract compared with what Ethos Zero
+generates.
