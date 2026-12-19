@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.6
+# Claude Harness Nexus 1.1.7
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -30,7 +30,10 @@ subscriber; and nothing of the Nexus is there for its tests alone. In 1.1.6
 the rows of a failed turn and of background work are read as real transcripts
 were found to write them (4399 transcripts read): a task's
 notice ends every task id in it, with no prefix rule, and an end of an id the
-session never started changes nothing.
+session never started changes nothing. In 1.1.7, to harness-nexus 1.6.0, what
+Claude's transcript tells is read exactly: a monitor's result is its `taskId`,
+`persistent` and `timeoutMs` alone, and a `Failed` row's failure is
+`message.content[0].text` alone.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -308,10 +311,10 @@ the translator's own:
 | `user`, its text opening with `[Request interrupted by user` | `Interrupted` |
 | `user`, its `toolUseResult` holding `backgroundTaskId` (a shell command, or one moved to the background) | `WorkStarted`, that id |
 | `user`, its `toolUseResult` `status` `async_launched` (a subagent) | `WorkStarted`, its `agentId` |
-| `user`, its `toolUseResult` holding `taskId` with `persistent` and `timeoutMs` (a monitor) | `WorkStarted`, its `taskId` |
+| `user`, its `toolUseResult` an object of `taskId`, `persistent` and `timeoutMs` alone (a monitor; an object with any other key beside them is none) | `WorkStarted`, its `taskId` |
 | `user`, its `turnPosition` not null | `PromptSubmitted` |
 | `system`, subtype `stop_hook_summary`, `preventedContinuation` false | `TurnEnded` |
-| `assistant`, `isApiErrorMessage` true, `message.stop_reason` not `tool_use` | `Failed`, the text of `message.content[0]`: it is the turn's end |
+| `assistant`, `isApiErrorMessage` true, `message.stop_reason` not `tool_use` | `Failed`, its failure `message.content[0].text`: it is the turn's end. A `content` that is a plain string has no `content[0]`: the failure is empty, never the string. A row with no readable `message` tells no `Failed` |
 | `assistant`, `isApiErrorMessage` true, `stop_reason` `tool_use` | none: a broken stream Claude recovers from |
 | `assistant`, with `message.usage` | `ContextSize`: `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens` |
 | `queue-operation`, `enqueue`, its `content` a `<task-notification>` holding a `<status>` | `WorkEnded`, for each `<task-id>` in it |

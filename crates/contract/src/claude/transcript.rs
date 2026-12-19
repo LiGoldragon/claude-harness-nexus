@@ -112,12 +112,12 @@ impl Content {
         }
     }
 
-    /// The text it opens with: its text, or its first item's.
+    /// The text of its first item, `content[0].text`: a content that is a
+    /// plain text has no first item, and tells none.
     fn first(&self) -> Option<&str> {
         match self {
-            Self::Text(text) => Some(text.as_str()),
             Self::Items(items) => items.first().and_then(|item| item.text.as_deref()),
-            Self::Other(_) => None,
+            Self::Text(_) | Self::Other(_) => None,
         }
     }
 }
@@ -212,8 +212,9 @@ impl Row {
 
     /// The failure an assistant row tells, where it is the error Claude
     /// writes in place of an answer and it ends the turn: its stop is no tool
-    /// use, which a broken stream Claude recovers from has. Its text is the
-    /// failure.
+    /// use, which a broken stream Claude recovers from has. Its failure is
+    /// `message.content[0].text`; a message whose content has none tells an
+    /// empty failure, and a row with no readable message tells none.
     fn failure(&self) -> Option<Failure> {
         const RECOVERED: &str = "tool_use";
         let message = self.message.as_ref()?;
@@ -226,18 +227,20 @@ impl Row {
 
     /// The work a user row's tool result began in the background, where it
     /// began any: a shell command's task, a subagent launched to run on its
-    /// own, or a monitor.
+    /// own, or a monitor, whose result is its `taskId`, `persistent` and
+    /// `timeoutMs` alone.
     fn work_started(&self) -> Option<WorkId> {
         const SHELL: &str = "backgroundTaskId";
         const SUBAGENT_STATUS: (&str, &str) = ("status", "async_launched");
         const SUBAGENT: &str = "agentId";
         const MONITOR: &str = "taskId";
-        const MONITOR_MARKS: [&str; 2] = ["persistent", "timeoutMs"];
+        const MONITOR_KEYS: [&str; 3] = [MONITOR, "persistent", "timeoutMs"];
         let result = self.tool_use_result.as_ref()?.as_object()?;
         let id = |key: &str| result.get(key).and_then(Value::as_str).map(str::to_owned);
         let subagent =
             result.get(SUBAGENT_STATUS.0).and_then(Value::as_str) == Some(SUBAGENT_STATUS.1);
-        let monitor = MONITOR_MARKS.iter().all(|mark| result.contains_key(*mark));
+        let monitor = result.len() == MONITOR_KEYS.len()
+            && MONITOR_KEYS.iter().all(|key| result.contains_key(*key));
         id(SHELL)
             .or_else(|| subagent.then(|| id(SUBAGENT)).flatten())
             .or_else(|| monitor.then(|| id(MONITOR)).flatten())

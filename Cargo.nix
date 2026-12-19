@@ -320,7 +320,7 @@ rec {
       };
       "claude-harness-contract" = rec {
         crateName = "claude-harness-contract";
-        version = "1.1.6";
+        version = "1.1.7";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "claude_harness";
@@ -421,7 +421,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "1.1.6";
+        version = "1.1.7";
         edition = "2021";
         crateBin = [
           {
@@ -509,7 +509,7 @@ rec {
       };
       "claude-harness-nexus-translator" = rec {
         crateName = "claude-harness-nexus-translator";
-        version = "1.1.6";
+        version = "1.1.7";
         edition = "2021";
         crateBin = [
           {
@@ -589,7 +589,7 @@ rec {
       };
       "claude-harness-nexus-wire" = rec {
         crateName = "claude-harness-nexus-wire";
-        version = "1.1.6";
+        version = "1.1.7";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "claude_harness_nexus_wire";

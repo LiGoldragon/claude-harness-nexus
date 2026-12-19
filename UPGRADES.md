@@ -1,5 +1,31 @@
 # Upgrades
 
+## 1.1.7 — a revision: harness-nexus 1.6.0, what Claude's transcript tells, read exactly
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.6 is read as it is, and a 1.1.6 peer and a
+1.1.7 peer speak the same wire. Every member is 1.1.7. The tests are
+claude-harness-nexus-tests 0.1.5.
+
+| Greeting | 1.1.6 | 1.1.7 |
+|---|---|---|
+| public socket | `7020226852824623144` | `7020226852824623144` (unchanged) |
+| meta socket | `8580158156383025873` | `8580158156383025873` (unchanged) |
+| the Capsule, as this Nexus greets it | `3201765465725208255` | `3201765465725208255` (unchanged) |
+
+- **A monitor is exactly its three keys.** A `user` row's `toolUseResult` is
+  a monitor's start only where it is an object of `taskId`, `persistent` and
+  `timeoutMs` alone; an object that holds these and another key beside them
+  was `WorkStarted` before and is none now.
+- **The failure is `message.content[0].text`.** A `Failed` row whose
+  `message.content` is a plain string took the whole string as its failure;
+  now only the first item's `text` is read, and a plain string has none, so
+  the failure is empty. A row with no readable `message` is as it was: no
+  `Failed`.
+- **Pins.** Unchanged: capsule-nexus `e2edf14`, message-nexus `2192306`,
+  harness-nexus-library `1baa0d9`, signal `f8483cd`, nexus `7708f8f`,
+  translator `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.6 — a revision: the rows of background work read as real transcripts write them (audit 6nbp N8)
 
 **Nothing moves together.** No contract, no file format and no greeting

@@ -1,6 +1,6 @@
 # claude-harness-nexus
 
-The Claude Harness Nexus 1.1.6: the Nexus that keeps the sessions of Claude
+The Claude Harness Nexus 1.1.7: the Nexus that keeps the sessions of Claude
 Code, each in a pane of the Capsule's Herdr session, their state read from
 Claude's transcripts, and the translator that is the only part to read them.
 Drawn whole from Notion claude-harness-nexus 0.2.0, brought to 0.3.0 (with
