@@ -11,13 +11,21 @@
 //!
 //! A session whose harness is up, that is, which has a pane, has one Follow
 //! outstanding: a loop on a thread of its own emits it, applies the events it
-//! answers with, and emits it again. Each loop has an epoch; a Stop, an End, a
-//! Resume, a HarnessReset or a List that finds the pane gone makes the
-//! loop's epoch stale, and a Follow that answers late is dropped unread, to
-//! be read again from the offset kept. A loop whose Follow was refused or
-//! went unobserved ends, and the next event that can make following possible
-//! again sets it going: a List, a Resume or a HarnessReset of the session
-//! while its harness is up, or a Configure of the transcripts.
+//! answers with, and emits it again while the session is kept and its
+//! harness is up. Each Follow carries the Follow time configured: one whose
+//! time passes with no growth answers `Quiet`, which changes nothing, so no
+//! Follow waits longer than its time on a session whose harness went down.
+//! Each loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List
+//! that finds the pane gone makes the loop's epoch stale, and a Follow that
+//! answers late is dropped unread, to be read again from the offset kept. A
+//! loop whose Follow was refused or went unobserved ends, and the next event
+//! that can make following possible again sets it going: a List, a Resume or
+//! a HarnessReset of the session while its harness is up, or a Configure of
+//! the transcripts.
+//!
+//! A subscriber is told `Subscribed` once, then `Changed` and `Failed`; one
+//! that has not taken a session's last `Changed` is given its newest alone
+//! (`subscribers`).
 //!
 //! A reset is decided, and marked in progress, under the one lock that holds
 //! the Matrix, and each of its calls to the Capsule is applied under it
@@ -30,18 +38,21 @@
 // terms, as they pass a refusal on unchanged.
 #![allow(clippy::result_large_err)]
 
+mod subscribers;
+
+pub use subscribers::{ObservedSessions, Subscribers, Told};
+
 use capsule::signal::{Directory, Harness, Known, Model, Pane, Session};
 use claude_harness::emission::{
     Emission, Follow_Data, Following_Data, Following_Data_Followed_Data, Minting_Data, Outcome,
 };
 use claude_harness::matrix::Kept;
 use claude_harness::meta::Set;
-use claude_harness::signal::{Adopt_Data, Observed, Output, Start_Data};
+use claude_harness::signal::{Adopt_Data, Failed_Data, Observed, Output, Start_Data};
 use claude_harness_nexus_wire::matrix_file::{Matrix, MatrixFile};
 use claude_harness_nexus_wire::{ClaudeHarnessNexus, ValidAdmission};
 use harness::{Event, Launch, Offset, SessionId, State, Tokens, WorkId};
 use loom::ThreadName;
-use nexus::{Capacity, Publisher, Publishing};
 use nexus_exchange::ExchangeError;
 use nexus_querying::{ExchangeFollowing, Patience, Querying, QueryingConnection};
 use nexus_serving::{
@@ -49,7 +60,7 @@ use nexus_serving::{
     SubscriptionClosing, TransportBounded, Unobserved,
 };
 use shared_translator::Caller;
-use signal::{Following, Frame, FrameCapacity};
+use signal::{Frame, FrameCapacity};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::os::unix::net::UnixStream;
@@ -71,10 +82,6 @@ pub type PublicConnection = nexus_serving::PublicConnection<Claude<TranslatorLan
 
 /// One meta connection, served with the Nexus's bodies.
 pub type MetaConnection = nexus_serving::MetaConnection<Claude<TranslatorLane, CapsuleLane>>;
-
-/// How many changes a subscriber may fall behind before it is handed every
-/// session anew. The Notion sets none: this is the Nexus's own.
-const SUBSCRIBER_CAPACITY: i64 = 256;
 
 /// The bounds the public socket is served within: the admission the pair
 /// launcher handed the Nexus.
@@ -172,33 +179,6 @@ impl Capsuling for CapsuleLane {
     }
 }
 
-/// Every session kept, as a subscriber holds them: the state a subscription
-/// opens on, which each change to one session folds into.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ObservedSessions(pub Vec<Observed>);
-
-impl Following for ObservedSessions {
-    type Change = Observed;
-
-    /// The change replaces the session it is of, or joins it; a session that
-    /// ended leaves.
-    fn after(state: Self, change: Observed) -> Self {
-        let mut sessions = state.0;
-        let held = sessions
-            .iter()
-            .position(|observed| observed.session_id == change.session_id);
-        match (held, change.state == State::Ended) {
-            (Some(index), true) => {
-                sessions.remove(index);
-            }
-            (Some(index), false) => sessions[index] = change,
-            (None, true) => {}
-            (None, false) => sessions.push(change),
-        }
-        Self(sessions)
-    }
-}
-
 /// One reset in progress, told apart from any begun after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResetInProgress(u64);
@@ -278,7 +258,7 @@ impl Working {
 
 struct Held<Carrying, Calling> {
     working: Mutex<Working>,
-    publisher: Publisher<ObservedSessions, Observed>,
+    subscribers: Subscribers,
     emitter: Carrying,
     capsule: Calling,
     matrix_file: MatrixFile,
@@ -421,8 +401,6 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                 .map(|kept| kept.observed.clone())
                 .collect(),
         );
-        let publisher = Publisher::create(sessions, Capacity(SUBSCRIBER_CAPACITY))
-            .expect("the subscriber capacity is above zero");
         Self {
             held: Arc::new(Held {
                 working: Mutex::new(Working {
@@ -432,7 +410,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                     resetting: HashMap::new(),
                     last_epoch: 0,
                 }),
-                publisher,
+                subscribers: Subscribers::of(sessions),
                 emitter,
                 capsule,
                 matrix_file,
@@ -513,7 +491,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
     }
 
     fn publish(&self, observed: Observed) {
-        self.held.publisher.publish(observed);
+        self.held.subscribers.tell(Told::Changed(observed));
     }
 
     /// One emission's outcome, as its own kind, or the output that tells it
@@ -609,9 +587,11 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         }
     }
 
-    /// The session's Follow, emitted again and again while its epoch is the
-    /// current one and its harness is up. A Follow that is refused or
-    /// unobserved ends the loop; `refollowed` sets it going again.
+    /// The session's Follow, emitted with the Follow time configured now,
+    /// and again while the session is kept, its harness is up and its epoch
+    /// is the current one. A Follow that is quiet changes nothing. A Follow
+    /// that is refused or unobserved ends the loop; `refollowed` sets it
+    /// going again.
     fn following(self, session: SessionId, epoch: u64) {
         loop {
             let follow = {
@@ -626,10 +606,15 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                     transcripts: working.matrix.configuration.transcripts.clone(),
                     session_id: session.clone(),
                     offset: kept.offset,
+                    milliseconds: working.matrix.configuration.milliseconds,
                 }
             };
             let followed = match self.emitted::<Following_Data>(Emission::Follow(follow)) {
                 Ok(Following_Data::Followed(followed)) => followed,
+                Ok(Following_Data::Quiet) => match self.quiet(&session, epoch) {
+                    Next::Again => continue,
+                    Next::Done => return,
+                },
                 refused => {
                     let mut working = self.working();
                     if working.current(&session, epoch) {
@@ -650,8 +635,29 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         }
     }
 
+    /// A Follow whose time passed with no growth: nothing changes, and the
+    /// session is followed again only while its harness is up. One whose
+    /// harness is down, adopted so or gone down meanwhile, is followed no
+    /// more.
+    fn quiet(&self, session: &SessionId, epoch: u64) -> Next {
+        let mut working = self.working();
+        if !working.current(session, epoch) {
+            return Next::Done;
+        }
+        let up = working
+            .kept(session)
+            .is_some_and(|kept| kept.observed.pane_option.is_some());
+        if up {
+            Next::Again
+        } else {
+            Self::unfollow(&mut working, session);
+            Next::Done
+        }
+    }
+
     /// What a Follow answered, applied to the session: each event moves its
-    /// state and its tokens, and each change is published. A session whose
+    /// state and its tokens, and each change is told to subscribers, as each
+    /// failure is. A session whose
     /// harness is down has rested; a session whose reset waited for its next
     /// Rested has it now.
     fn followed(
@@ -667,7 +673,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         let Some(kept) = working.kept_mut(session) else {
             return Next::Done;
         };
-        let mut changes = Vec::new();
+        let mut told = Vec::new();
         for event in &followed.event_vector {
             let before = kept.observed.clone();
             kept.observed.state = kept.observed.state.after(event, &mut kept.work_id_vector);
@@ -675,7 +681,13 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                 kept.observed.tokens = *tokens;
             }
             if kept.observed != before {
-                changes.push(kept.observed.clone());
+                told.push(Told::Changed(kept.observed.clone()));
+            }
+            if let Event::Failed(failure) = event {
+                told.push(Told::Failed(Failed_Data {
+                    session_id: session.clone(),
+                    failure: failure.clone(),
+                }));
             }
         }
         kept.offset = followed.offset;
@@ -683,7 +695,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
             let before = kept.observed.clone();
             kept.observed.state = kept.observed.state.down(&mut kept.work_id_vector);
             if kept.observed != before {
-                changes.push(kept.observed.clone());
+                told.push(Told::Changed(kept.observed.clone()));
             }
         }
         let up = kept.observed.pane_option.is_some();
@@ -707,8 +719,8 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
             Self::unfollow(&mut working, session);
         }
         self.keep(&mut working);
-        for change in changes {
-            self.publish(change);
+        for told in told {
+            self.held.subscribers.tell(told);
         }
         drop(working);
         match (due, up) {
@@ -1057,31 +1069,43 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
 }
 
 /// The meta signal: a Configure changes the Matrix and keeps it whole where
-/// it lives. A Matrix that cannot be written is reported, and the change
-/// stands, since its answer has no refusal to carry. New transcripts are
-/// followed: each session up whose Follow ended is followed again.
+/// it lives, under the one lock. A Matrix that cannot be written is
+/// `Unconfigured`, and nothing changes, in the file or in memory. New
+/// transcripts are followed: each session up whose Follow ended is followed
+/// again. A new Follow time is read into the next Follow of each session.
 impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
     for Claude<Carrying, Calling>
 {
     fn configure(&self, set: &Set) -> Result<Set, claude_harness::meta::Output> {
         let mut working = self.working();
+        let mut configured = working.matrix.clone();
         match set {
             Set::Transcripts(transcripts) => {
-                working.matrix.configuration.transcripts = transcripts.clone();
-                let sessions: Vec<SessionId> = working
-                    .matrix
-                    .sessions
-                    .0
-                    .iter()
-                    .map(|kept| kept.observed.session_id.clone())
-                    .collect();
-                for session in sessions {
-                    self.refollowed(&mut working, &session);
-                }
+                configured.configuration.transcripts = transcripts.clone()
             }
-            Set::Session(session) => working.matrix.configuration.session = session.clone(),
+            Set::Session(session) => configured.configuration.session = session.clone(),
+            Set::FollowTime(milliseconds) => configured.configuration.milliseconds = *milliseconds,
         }
-        self.keep(&mut working);
+        if configured.changed_beyond_offsets(&working.written) {
+            if let Err(error) = self.held.matrix_file.write(&configured) {
+                eprintln!("Claude Harness Nexus could not keep its configuration: {error}");
+                return Err(claude_harness::meta::Output::Unconfigured);
+            }
+            working.written = configured.clone();
+        }
+        working.matrix = configured;
+        if let Set::Transcripts(_) = set {
+            let sessions: Vec<SessionId> = working
+                .matrix
+                .sessions
+                .0
+                .iter()
+                .map(|kept| kept.observed.session_id.clone())
+                .collect();
+            for session in sessions {
+                self.refollowed(&mut working, &session);
+            }
+        }
         Ok(set.clone())
     }
 }
@@ -1121,7 +1145,7 @@ impl<Carrying: Emitter, Calling: Capsuling> PublicServing for Claude<Carrying, C
     type Response = Output;
     type Output = Output;
     type State = ObservedSessions;
-    type Change = Observed;
+    type Change = Told;
     type Configuration = Bounds;
     type Authority = ();
     type Grant = ();
@@ -1147,10 +1171,10 @@ impl<Carrying: Emitter, Calling: Capsuling> PublicServing for Claude<Carrying, C
         _grant: (),
         input: claude_harness::signal::Input,
         _configuration: Arc<Bounds>,
-    ) -> Reply<Output, ObservedSessions, Observed> {
+    ) -> Reply<Output, ObservedSessions, Told> {
         match input {
             claude_harness::signal::Input::Subscribe => {
-                Reply::Subscribed(self.held.publisher.open())
+                Reply::Subscribed(self.held.subscribers.open())
             }
             other => Reply::Once(claude_harness::signal::Answerable::answer(&other, self)),
         }
@@ -1164,12 +1188,15 @@ impl<Carrying: Emitter, Calling: Capsuling> PublicServing for Claude<Carrying, C
         output
     }
 
-    /// The first frame, and a frame that tells the whole state anew after a
-    /// subscriber fell behind, are `Subscribed`; each change is `Changed`.
-    fn subscribed(frame: Frame<ObservedSessions, Observed>) -> Output {
+    /// The first frame is `Subscribed`, once; each change is `Changed` and
+    /// each failure `Failed`. The subscribers never hand a subscriber the
+    /// whole state anew: a `Lagged` frame is never made, and would be told
+    /// as the state it carries.
+    fn subscribed(frame: Frame<ObservedSessions, Told>) -> Output {
         match frame {
             Frame::Opened(sessions) | Frame::Lagged(sessions) => Output::Subscribed(sessions.0),
-            Frame::Changed(observed) => Output::Changed(observed),
+            Frame::Changed(Told::Changed(observed)) => Output::Changed(observed),
+            Frame::Changed(Told::Failed(failed)) => Output::Failed(failed),
         }
     }
 }
@@ -1177,7 +1204,7 @@ impl<Carrying: Emitter, Calling: Capsuling> PublicServing for Claude<Carrying, C
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capsule::signal::{PaneId, QuintupleEffort};
+    use capsule::signal::{Milliseconds, PaneId, QuintupleEffort};
     use claude_harness::matrix::Configuration;
     use claude_harness::signal::{Answerable, Input};
     use harness::{Flow, Transcripts};
@@ -1312,6 +1339,7 @@ mod tests {
         Configuration {
             transcripts: Transcripts("/projects".into()),
             session: Session("main".into()),
+            milliseconds: Milliseconds(60_000),
         }
     }
 
@@ -1481,6 +1509,7 @@ mod tests {
                 transcripts: Transcripts("/projects".into()),
                 session_id: session("s1"),
                 offset: Offset(0),
+                milliseconds: Milliseconds(60_000),
             }]
         );
         assert_eq!(
@@ -1614,6 +1643,27 @@ mod tests {
         // The harness is down: it is followed no more.
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(fixture.emitting.follows().len(), 1);
+    }
+
+    #[test]
+    fn adopt_without_a_pane_whose_follow_is_quiet_is_followed_no_more() {
+        let fixture = fixture("adopt-quiet", vec![], vec![]);
+        Input::Adopt(Adopt_Data {
+            session_id: session("old"),
+            thread_name: thread_name(),
+            model: opus(),
+            directory: Directory("/work".into()),
+            pane_option: None,
+        })
+        .answer(&fixture.claude);
+        eventually("its Follow", || fixture.emitting.follows().len() == 1);
+        fixture.followed.send(Following_Data::Quiet).unwrap();
+        eventually("its loop ended", || {
+            !fixture.claude.working().loops.contains_key(&session("old"))
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(fixture.emitting.follows().len(), 1);
+        assert_eq!(state_of(&fixture, "old"), Some(State::Dry));
     }
 
     #[test]
@@ -1954,11 +2004,11 @@ mod tests {
         eventually("no pane", || pane_of(&fixture, "s1").is_none());
         assert!(fixture.claude.matrix().resets.0.is_empty());
         assert!(fixture.claude.working().resetting.is_empty());
-        // Working, then Rested, then its harness down: the last change a
-        // subscriber is given tells it, and no Failed.
-        let changes: Vec<Output> = (0..3).map(|_| next()).collect();
-        let Output::Changed(down) = &changes[2] else {
-            panic!("a change: {changes:?}");
+        // Working, then Rested, then its harness down: a subscriber that
+        // took none of them is given the last alone, and no Failed.
+        let down = match next() {
+            Output::Changed(down) => down,
+            other => panic!("a change: {other:?}"),
         };
         assert_eq!(down.pane_option, None);
         assert_eq!(down.state, State::Flowing(Flow::Rested));
@@ -2398,19 +2448,179 @@ mod tests {
         assert_eq!(opened, fixture.claude.observed());
         fixture
             .followed
-            .send(events(
-                vec![Event::PromptSubmitted, Event::ContextSize(Tokens(7))],
-                5,
-            ))
+            .send(events(vec![Event::PromptSubmitted], 5))
             .unwrap();
         let Output::Changed(first) = next() else {
             panic!("a change");
         };
         assert_eq!(first.state, State::Flowing(Flow::Working));
-        let Output::Changed(second) = next() else {
+        // Two changes the subscriber has not taken: it is given the newest
+        // alone, and nothing more.
+        fixture
+            .followed
+            .send(events(
+                vec![Event::ContextSize(Tokens(7)), Event::ContextSize(Tokens(9))],
+                9,
+            ))
+            .unwrap();
+        eventually("both changes", || {
+            fixture.claude.observed()[0].tokens == Tokens(9)
+        });
+        let Output::Changed(newest) = next() else {
             panic!("a change");
         };
-        assert_eq!(second.tokens, Tokens(7));
+        assert_eq!(newest.tokens, Tokens(9));
+        assert!(runtime
+            .block_on(async {
+                tokio::time::timeout(Duration::from_millis(100), stream.next()).await
+            })
+            .is_err());
+    }
+
+    #[test]
+    fn a_failed_turn_rests_the_session_and_is_told_as_failed_beside_the_change() {
+        use futures_util::StreamExt;
+        let fixture = started_fixture("failed", vec![]);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let Reply::Subscribed(mut stream) = PublicServing::answer(
+            &fixture.claude,
+            (),
+            Input::Subscribe,
+            fixture.claude.bounds(),
+        ) else {
+            panic!("a stream");
+        };
+        let mut next = || {
+            let frame = runtime
+                .block_on(async {
+                    tokio::time::timeout(Duration::from_secs(2), stream.next()).await
+                })
+                .expect("a frame in time")
+                .expect("a frame");
+            <Claude<Arc<Emitting>, Arc<Capsule>> as PublicServing>::subscribed(frame)
+        };
+        let Output::Subscribed(_) = next() else {
+            panic!("opened");
+        };
+        let failure = harness::Failure("You've hit your weekly limit".into());
+        fixture
+            .followed
+            .send(events(
+                vec![Event::PromptSubmitted, Event::Failed(failure.clone())],
+                40,
+            ))
+            .unwrap();
+        eventually("rested", || {
+            state_of(&fixture, "s1") == Some(State::Flowing(Flow::Rested))
+        });
+        let Output::Changed(rested) = next() else {
+            panic!("a change");
+        };
+        assert_eq!(rested.state, State::Flowing(Flow::Rested));
+        assert_eq!(
+            next(),
+            Output::Failed(Failed_Data {
+                session_id: session("s1"),
+                failure,
+            })
+        );
+    }
+
+    #[test]
+    fn work_in_the_background_holds_a_turn_that_ended_waiting_until_its_end() {
+        let fixture = started_fixture("background", vec![]);
+        let work = WorkId("b7k2q9".into());
+        fixture
+            .followed
+            .send(events(
+                vec![
+                    Event::PromptSubmitted,
+                    Event::WorkStarted(work.clone()),
+                    Event::TurnEnded,
+                ],
+                30,
+            ))
+            .unwrap();
+        eventually("waiting", || {
+            state_of(&fixture, "s1") == Some(State::Flowing(Flow::Waiting))
+        });
+        assert_eq!(
+            fixture.claude.matrix().sessions.0[0].work_id_vector,
+            vec![work.clone()]
+        );
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        fixture
+            .followed
+            .send(events(vec![Event::WorkEnded(work)], 60))
+            .unwrap();
+        eventually("rested", || {
+            state_of(&fixture, "s1") == Some(State::Flowing(Flow::Rested))
+        });
+        assert!(fixture.claude.matrix().sessions.0[0]
+            .work_id_vector
+            .is_empty());
+    }
+
+    #[test]
+    fn a_quiet_follow_changes_nothing_and_is_emitted_again_while_the_harness_is_up() {
+        let fixture = started_fixture("quiet", vec![closed()]);
+        fixture
+            .followed
+            .send(events(vec![Event::PromptSubmitted], 12))
+            .unwrap();
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        let before = fixture.claude.matrix();
+        fixture.followed.send(Following_Data::Quiet).unwrap();
+        eventually("the Follow after the quiet one", || {
+            fixture.emitting.follows().len() == 3
+        });
+        assert_eq!(fixture.claude.matrix(), before);
+        assert_eq!(fixture.emitting.follows()[2].offset, Offset(12));
+        // Its harness goes down while a Follow is outstanding: that Follow,
+        // quiet, is the loop's last.
+        assert_eq!(
+            Input::Stop(session("s1")).answer(&fixture.claude),
+            Output::Stopped
+        );
+        fixture.followed.send(Following_Data::Quiet).unwrap();
+        eventually("its loop ended", || {
+            !fixture.claude.working().loops.contains_key(&session("s1"))
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(fixture.emitting.follows().len(), 3);
+    }
+
+    #[test]
+    fn each_follow_carries_the_follow_time_configured_when_it_is_emitted() {
+        let fixture = started_fixture("follow-time", vec![]);
+        assert_eq!(
+            fixture.emitting.follows()[0].milliseconds,
+            Milliseconds(60_000)
+        );
+        assert_eq!(
+            claude_harness::meta::Answerable::answer(
+                &claude_harness::meta::Input::Configure(Set::FollowTime(Milliseconds(5_000))),
+                &fixture.claude,
+            ),
+            claude_harness::meta::Output::Configured(Set::FollowTime(Milliseconds(5_000)))
+        );
+        fixture.followed.send(Following_Data::Quiet).unwrap();
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        assert_eq!(
+            fixture.emitting.follows()[1].milliseconds,
+            Milliseconds(5_000)
+        );
+        assert_eq!(
+            MatrixFile::in_state(&fixture.state)
+                .read()
+                .unwrap()
+                .configuration
+                .milliseconds,
+            Milliseconds(5_000)
+        );
     }
 
     #[test]
@@ -2461,7 +2671,8 @@ mod tests {
         // The folded state of a subscriber that follows the changes is empty.
         let folded = [joined, stopped, ended]
             .into_iter()
-            .fold(ObservedSessions(vec![]), ObservedSessions::after);
+            .map(Told::Changed)
+            .fold(ObservedSessions(vec![]), signal::Following::after);
         assert_eq!(folded, ObservedSessions(vec![]));
     }
 
@@ -2488,6 +2699,28 @@ mod tests {
             Transcripts("/example/claude/projects".into())
         );
         assert_eq!(MatrixFile::in_state(&fixture.state).read().unwrap(), matrix);
+    }
+
+    #[test]
+    fn a_configure_whose_matrix_cannot_be_written_is_unconfigured_and_changes_nothing() {
+        let fixture = fixture("unconfigured", vec![], vec![]);
+        let before = fixture.claude.matrix();
+        std::fs::remove_dir_all(&fixture.state).expect("the state directory removed");
+        for set in [
+            Set::Session(Session("side".into())),
+            Set::Transcripts(Transcripts("/elsewhere".into())),
+            Set::FollowTime(Milliseconds(1)),
+        ] {
+            assert_eq!(
+                claude_harness::meta::Answerable::answer(
+                    &claude_harness::meta::Input::Configure(set),
+                    &fixture.claude,
+                ),
+                claude_harness::meta::Output::Unconfigured
+            );
+        }
+        assert_eq!(fixture.claude.matrix(), before);
+        assert!(!MatrixFile::in_state(&fixture.state).exists());
     }
 
     #[test]

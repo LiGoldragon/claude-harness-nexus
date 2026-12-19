@@ -21,8 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     shared_translator::placement::Preparable::prepare_for_start(&place.place)
         .map_err(|error| format!("place preparation failed: {error}"))?;
     // The Nexus does not start without its Matrix: the file in its place's
-    // state directory, whose configuration names the transcripts and the
-    // Session the panes are started in.
+    // state directory, whose configuration names the transcripts, the
+    // Session the panes are started in and the Follow time. A file of an
+    // earlier format is refused, and the Nexus does not start: the place gets
+    // a new file from claude-harness-configuration.
     let matrix_file = MatrixFile::in_state(&shared_translator::placement::state_path(&place.place));
     let matrix = matrix_file
         .read()

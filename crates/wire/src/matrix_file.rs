@@ -1,9 +1,12 @@
 //! The Matrix and the file it is kept in. A session outlives a restart of the
-//! Nexus, so the whole Matrix is one archive in the place's state directory:
-//! the translator's tool writes its configuration, and the Nexus reads it
-//! when it starts and rewrites it whole before each answer that changed it.
-//! How far each session's transcript was read is written with the next
-//! change of anything else.
+//! Nexus, so the whole Matrix is one archive in the place's state directory.
+//! The Nexus alone writes it: the translator's tool writes the first one,
+//! where there is none, and the Nexus reads it when it starts and rewrites it
+//! whole before each answer that changed it. How far each session's
+//! transcript was read is written with the next change of anything else. A
+//! file of an earlier format is not upgraded: it is refused when it is read,
+//! the Nexus does not start, and the place gets a new file from the
+//! configuration tool, the Follow time set there.
 
 use claude_harness::matrix::{Configuration, Kept, Resets, Sessions};
 use signal::{ByteViewable, Restorable, Signal, Signalizable};
@@ -65,8 +68,11 @@ pub enum MatrixFileError {
         path: PathBuf,
         error: std::io::Error,
     },
-    /// The file is not an archive of a `Matrix`.
+    /// The file is not an archive of a `Matrix` of the current format: it is
+    /// another file, or a Matrix of an earlier format, which is not upgraded.
     Unarchived { path: PathBuf, error: String },
+    /// A Matrix is there already: only the Nexus writes it from then on.
+    Present { path: PathBuf },
 }
 
 impl std::fmt::Display for MatrixFileError {
@@ -74,8 +80,17 @@ impl std::fmt::Display for MatrixFileError {
         match self {
             Self::Unreachable { path, error } => write!(formatter, "{}: {error}", path.display()),
             Self::Unarchived { path, error } => {
-                write!(formatter, "{}: not a Matrix: {error}", path.display())
+                write!(
+                    formatter,
+                    "{}: not a Matrix of the current format ({error}); a file of an earlier format is refused, and a new one is made by claude-harness-configuration",
+                    path.display()
+                )
             }
+            Self::Present { path } => write!(
+                formatter,
+                "{}: a Matrix is there already; its Nexus alone writes it, and Configure on its meta socket changes it",
+                path.display()
+            ),
         }
     }
 }
@@ -102,26 +117,51 @@ impl MatrixFile {
         self.path.exists()
     }
 
-    /// The archive at the path, restored.
+    /// The Matrix a Nexus starts from: the archive at the path, restored,
+    /// where it is of the current format. A file that does not restore as one
+    /// is refused, whatever format it is of: nothing is upgraded.
     pub fn read(&self) -> Result<Matrix, MatrixFileError> {
-        let bytes = std::fs::read(&self.path).map_err(|error| self.unreachable(error))?;
+        let bytes = self.bytes()?;
         Signal::<Matrix>::from(bytes)
             .restore()
-            .map_err(|error| MatrixFileError::Unarchived {
-                path: self.path.clone(),
-                error: error.to_string(),
-            })
+            .map_err(|error| self.unarchived(error.to_string()))
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, MatrixFileError> {
+        std::fs::read(&self.path).map_err(|error| self.unreachable(error))
+    }
+
+    /// The first Matrix, where there is none: archived whole beside the path
+    /// and linked to it, which the kernel refuses where a file is there, so
+    /// a Matrix a Nexus keeps is never written over.
+    pub fn create(&self, matrix: &Matrix) -> Result<(), MatrixFileError> {
+        let next = self.archived_beside(matrix)?;
+        let linked = std::fs::hard_link(&next, &self.path);
+        let _ = std::fs::remove_file(&next);
+        match linked {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(MatrixFileError::Present {
+                    path: self.path.clone(),
+                })
+            }
+            Err(error) => Err(self.unreachable(error)),
+        }
     }
 
     /// The Matrix archived whole beside the path, then renamed over it, so a
     /// reader sees the old file or the new and never half of one.
     pub fn write(&self, matrix: &Matrix) -> Result<(), MatrixFileError> {
+        let next = self.archived_beside(matrix)?;
+        std::fs::rename(&next, &self.path).map_err(|error| self.unreachable(error))
+    }
+
+    /// The Matrix archived whole, and kept on disk, in the file beside the
+    /// path that becomes it.
+    fn archived_beside(&self, matrix: &Matrix) -> Result<PathBuf, MatrixFileError> {
         let archive = matrix
             .signalize()
-            .map_err(|error| MatrixFileError::Unarchived {
-                path: self.path.clone(),
-                error: error.to_string(),
-            })?;
+            .map_err(|error| self.unarchived(error.to_string()))?;
         let mut next = self.path.clone().into_os_string();
         next.push(".next");
         let next = PathBuf::from(next);
@@ -129,7 +169,14 @@ impl MatrixFile {
         file.write_all(archive.bytes())
             .and_then(|()| file.sync_all())
             .map_err(|error| self.unreachable(error))?;
-        std::fs::rename(&next, &self.path).map_err(|error| self.unreachable(error))
+        Ok(next)
+    }
+
+    fn unarchived(&self, error: String) -> MatrixFileError {
+        MatrixFileError::Unarchived {
+            path: self.path.clone(),
+            error,
+        }
     }
 
     fn unreachable(&self, error: std::io::Error) -> MatrixFileError {
@@ -143,7 +190,7 @@ impl MatrixFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capsule::signal::{Directory, Model, Pane, PaneId, QuintupleEffort, Session};
+    use capsule::signal::{Directory, Milliseconds, Model, Pane, PaneId, QuintupleEffort, Session};
     use claude_harness::signal::Observed;
     use harness::{Offset, SessionId, State, Tokens, Transcripts, WorkId};
     use loom::{Aspect, Domain, Faculty, ThreadName};
@@ -152,6 +199,7 @@ mod tests {
         Matrix::of(Configuration {
             transcripts: Transcripts("/example/claude/projects".into()),
             session: Session("main".into()),
+            milliseconds: Milliseconds(60_000),
         })
     }
 
@@ -221,6 +269,63 @@ mod tests {
         waiting.resets.0.push(SessionId("other".into()));
         assert!(waiting.changed_beyond_offsets(&written));
         assert!(matrix().changed_beyond_offsets(&written));
+    }
+
+    #[test]
+    fn a_file_of_an_earlier_format_is_refused_and_left_as_it_is() {
+        let directory = directory("earlier");
+        let file = MatrixFile::in_state(&directory);
+        // The 1.0 format: a configuration of the transcripts and the Session
+        // alone, which this Nexus does not read.
+        #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
+        struct EarlierConfiguration {
+            transcripts: Transcripts,
+            session: Session,
+        }
+        #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
+        struct Earlier {
+            configuration: EarlierConfiguration,
+            sessions: Sessions,
+            resets: Resets,
+        }
+        let earlier = Earlier {
+            configuration: EarlierConfiguration {
+                transcripts: Transcripts("/example/claude/projects".into()),
+                session: Session("main".into()),
+            },
+            sessions: Sessions(vec![kept()]),
+            resets: Resets(vec![SessionId(
+                "5c81d2f7-3a06-4e9b-b1d4-08f7a2c6e935".into(),
+            )]),
+        };
+        let bytes = earlier.signalize().expect("archived").bytes().to_vec();
+        let path = directory.join(crate::MATRIX_FILE_NAME);
+        std::fs::write(&path, &bytes).expect("written");
+        assert!(matches!(
+            file.read(),
+            Err(MatrixFileError::Unarchived { .. })
+        ));
+        assert_eq!(std::fs::read(&path).expect("read"), bytes);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn the_first_matrix_is_created_only_where_there_is_none() {
+        let directory = directory("created");
+        let file = MatrixFile::in_state(&directory);
+        file.create(&matrix()).expect("created");
+        assert_eq!(file.read().expect("read"), matrix());
+        let mut other = matrix();
+        other.sessions.0.push(kept());
+        assert!(matches!(
+            file.create(&other),
+            Err(MatrixFileError::Present { .. })
+        ));
+        assert_eq!(file.read().expect("read"), matrix());
+        assert!(!directory
+            .join(format!("{}.next", crate::MATRIX_FILE_NAME))
+            .exists());
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

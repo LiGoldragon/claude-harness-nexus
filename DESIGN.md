@@ -1,11 +1,15 @@
-# Claude Harness Nexus 1.0.3
+# Claude Harness Nexus 1.1.0
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
 implementation it replaces is kept. Brought to Notion claude-harness-nexus
 0.3.0 (capsule-nexus 1.5.0) in 1.0.1. In 1.0.3, on harness library 1.0.2
 (harness-nexus 1.3.0) and Capsule 1.2.3, its resets are carried under one lock
-as Notion claude-harness-nexus 0.4.0 keeps them.
+as Notion claude-harness-nexus 0.4.0 keeps them. In 1.1.0, to Notion
+claude-harness-nexus 0.5.0 and harness-nexus 1.3.0: each Follow carries its own
+time and ends `Quiet`, meta answers `Unconfigured`, the Nexus alone writes its
+Matrix file, a subscriber is given each session's newest alone, and Claude's
+rows for a failed turn and for background work are read.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -36,8 +40,8 @@ flowchart LR
   whole is `Unobserved.Unsubmitted`: nothing was done. A call that ends
   after the query was written without an answer is `Unobserved.Unanswered`.
   The Capsule's socket is `capsule.sock` in the place's runtime directory; the
-  Notion's meta `Set` names only the transcripts and the Session, so the path
-  is derived from the place, not configured.
+  Notion's meta `Set` names the transcripts, the Session and the Follow time,
+  not the Capsule, so the path is derived from the place, not configured.
 
 The contracts are `crates/contract/ethos/{signal,meta,matrix,emission}.ethos`,
 generated together into `crates/contract/src/generated/`: the Notion's four
@@ -48,7 +52,8 @@ Ethos blocks, exactly. The bare signal is the call on each socket
 
 One value behind a mutex, kept whole in one signal file
 (`claude-harness-matrix.signal`, an archive of `matrix_file::Matrix`) in the
-place's state directory: the `Configuration` (`Transcripts` and `Session`), the
+place's state directory: the `Configuration` (`Transcripts`, `Session` and the
+Follow time in `Milliseconds`), the
 `Sessions` (each `Kept`: its `Observed`, its `Directory`, the `Offset` read of
 its transcript, its work in flight) and the `Resets` waiting for a session's
 next Rested. A session outlives a restart of the Nexus. The file is written
@@ -59,13 +64,28 @@ reset due. A Follow that moved only the offset is not written; its offset is
 written with the next change of anything else. A Nexus that stops before then
 reads those rows again from the offset written, and since they changed nothing
 the first time, applied to the same state they change nothing again: only the
-reading is repeated. A file that cannot be written is reported on standard
-error and the Nexus goes on with the Matrix it holds, writing it at the next
-change: the meta signal has no `Unconfigured` to say so with.
+reading is repeated. A file that cannot be written after an input or a Follow
+is reported on standard error and the Nexus goes on with the Matrix it holds,
+writing it at the next change. A `Configure` whose Matrix cannot be written
+answers `Unconfigured`, and nothing changes, in the file or in memory.
 
-The Nexus starts only from a Matrix file, which `claude-harness-configuration`
-writes (keeping the sessions of a file that is there). A session kept up, with
+**One writer.** The Nexus alone writes its Matrix file. It starts only from
+one, which `claude-harness-configuration` writes where there is none, the
+first configuration: archived beside the path and hard-linked to it, which the
+kernel refuses where a file is there. Where one is there the tool refuses and
+says so; every change after is a `Configure` on meta. A session kept up, with
 a pane, is followed again when the Nexus starts.
+
+**A file of an earlier format is refused.** Nothing is upgraded: the 1.0 line
+ran only in test places, so there is no file to keep. The Nexus reads its
+Matrix when it starts, as the current format alone; a file that does not
+restore as one (a 1.0 file, whose configuration has no Follow time, or any
+other) is refused, the Nexus does not start and says why on stderr, and the
+place gets a new file from `claude-harness-configuration`, the Follow time set
+there. No time is written in code, and none is borrowed from the admission or
+anywhere else. The file carries no marker of its format, and the nexus
+library offers no file that begins with the digest of the type it holds, so an
+earlier file is told only by failing to restore as the current one.
 
 A session is **up** when its `Observed` has a pane, and its harness is down
 when it has none.
@@ -81,7 +101,7 @@ when it has none.
 | `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now; a reset in progress: none | its Follow, again; waiting, a Follow that ended, again | its id joins `Resets` until its next Rested; its new pane, or `None` where the Start fails; no pane: nothing | `Reset`, when done or kept; `Unlaunchable`; `Refused.n` |
 | `End` | `Close` where it has a pane and no reset in progress | none | leaves, before the Close; a last `Changed` tells it `Ended`; a reset kept or in progress is dropped | `Ended`; `Refused.n` |
 | `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | a pane the Capsule no longer lists: `None`, rested; a pane it lists whose Follow ended: followed again | `Listed`; `Refused.n` |
-| `Subscribe` | none | none | none | `Subscribed`, then `Changed` |
+| `Subscribe` | none | none | none | `Subscribed`, then `Changed` and `Failed` |
 
 An input that names a session not kept answers `Unknown`, before any call. A
 refusal from the Capsule is `Refused.<its status>`; the Capsule's
@@ -126,16 +146,28 @@ applied under it, against what landed meanwhile:
 
 ```mermaid
 flowchart TB
-    u["a session has a pane"] --> f["its loop emits Follow: transcripts, session, offset"]
-    f --> t["the translator waits until the transcript is longer than the offset, reads to the last whole line"]
+    u["a session has a pane, or is adopted"] --> f["its loop emits Follow: transcripts, session, offset, Follow time"]
+    f --> t["the translator waits, for the Follow time at most, until the transcript is longer than the offset by a whole line"]
     t --> e["Followed: its events, the new offset"]
+    t --> q["Quiet: the time passed with no growth; nothing changes, no offset is kept"]
     e --> s["each event: State::after, tokens from ContextSize; work in flight kept in Kept"]
-    s --> p["each change of state, tokens or pane: Changed to every subscriber"]
-    s --> f
+    s --> p["each change of state, tokens or pane: Changed; each Failed event: Failed"]
+    s -- "its harness is up" --> f
+    q -- "its harness is up" --> f
+    q -- "its harness is down, or it is kept no more" --> x["the loop ends"]
 ```
 
 A session's loop is a thread of its own, holding one Follow outstanding. Each
-loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List that
+Follow carries the Follow time configured when it is emitted
+(`Configure.FollowTime`), and the translator answers it within that time:
+`Followed` at once when the transcript grows by a whole line, `Quiet` when the
+time passes first. The loop emits Follow again only while the session is kept
+and its harness is up (it has a pane); otherwise it ends. So no Follow waits
+longer than its time on a session that is stopped, ended or gone: the loop,
+its connection, the translator's thread and its inotify instance end within
+one Follow time of the harness going down. Nothing else ends a Follow.
+
+Each loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List that
 finds the pane gone makes it stale, and a Follow that answers late is dropped
 unread, to be read again from the offset kept. A Follow that is `Unfollowed`,
 or unobserved, ends the loop (reported on standard error). The next event that
@@ -143,8 +175,9 @@ can make following possible again sets it going, while the session has a
 pane: a `List` that finds the pane still listed, a `Resume` or a waiting
 `HarnessReset` of the session, or a `Configure` of the transcripts. Nothing
 sets it going on its own end, so a Follow that is refused again waits for the
-next of them. An adopted session without a
-pane is followed once from offset 0, its state read, and then rested.
+next of them. An adopted session without a pane is followed once from offset
+0, its state read, and then rested; one whose transcript does not grow within
+the Follow time is quiet, and followed no more.
 
 A `HarnessReset` that waits is done by the loop that applies the event
 bringing the session to Rested: it closes the pane and starts another, which
@@ -152,13 +185,25 @@ begins a loop of its own, and this one ends.
 
 ## Subscribing
 
-`Subscribe` is answered with a stream: `Reply::Subscribed(Publisher::open())`.
-The state is `ObservedSessions`, every session as it is; a change is one
-`Observed`, which replaces the session it is of, joins it, or (state `Ended`)
-removes it. `Opened` and `Lagged` are `Subscribed`; each change is `Changed`.
-The Publisher keeps the last 256 changes (`SUBSCRIBER_CAPACITY`, the Nexus's
-own: the Notion sets none). `Failed` is declared and produced by nothing: no
-row of Claude's transcript is a failure.
+`Subscribe` is answered with a stream, `Reply::Subscribed(Subscribers::open())`
+(`crates/daemon/src/subscribers.rs`). Its first frame is `Subscribed`, once on
+the connection: `ObservedSessions`, every session as it is. Then each change
+is `Changed` (one `Observed`, which replaces the session it is of, joins it,
+or, state `Ended`, removes it) and each failure `Failed.{ SessionId Failure }`,
+which changes no session. A subscriber that has not yet taken a session's last
+`Changed` is given that session's newest alone, in the place the first of them
+took; its last `Failed` likewise. What waits for a subscriber is one of each
+for each session: nothing queues, no number bounds it, no subscriber slows
+the Nexus or another, and none is handed every session anew (`Lagged` is never
+made). Everything is told under the lock that changes the Matrix, and a
+subscription opens under the subscribers' own lock, so it misses nothing and
+is told nothing twice. A subscription is held by its stream alone, and let go
+at the next change once its connection ends.
+
+The Publisher every Nexus shares (`nexus`) keeps changes in order up to a
+capacity and hands a subscriber that falls behind the whole state again; it
+cannot give a session's newest alone without a change to it, so this Nexus
+keeps its subscribers itself. `nexus-serving` carries the stream unchanged.
 
 ## The translator
 
@@ -175,29 +220,44 @@ the last newline; reads each line into a row type of the translator's own:
 | Row | Event |
 |---|---|
 | `user`, its text opening with `[Request interrupted by user` | `Interrupted` |
+| `user`, its `toolUseResult` holding `backgroundTaskId` (a shell command, or one moved to the background) | `WorkStarted`, that id |
+| `user`, its `toolUseResult` `status` `async_launched` (a subagent) | `WorkStarted`, its `agentId` |
+| `user`, its `toolUseResult` holding `taskId` with `persistent` and `timeoutMs` (a monitor) | `WorkStarted`, its `taskId` |
 | `user`, its `turnPosition` not null | `PromptSubmitted` |
 | `system`, subtype `stop_hook_summary`, `preventedContinuation` false | `TurnEnded` |
+| `assistant`, `isApiErrorMessage` true, `message.stop_reason` not `tool_use` | `Failed`, the text of `message.content[0]`: it is the turn's end |
+| `assistant`, `isApiErrorMessage` true, `stop_reason` `tool_use` | none: a broken stream Claude recovers from |
 | `assistant`, with `message.usage` | `ContextSize`: `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens` |
+| `queue-operation`, `enqueue`, its `content` a `<task-notification>` holding a `<status>` | `WorkEnded`, for each `<task-id>` in it, but those opening `__orphan_summary__:` or `s` |
 
-and drops every other row, and every row with `isSidechain` true. The harness
-library's `Event` has no `Started` or `Compacted`: a compaction row is dropped,
-and the context it leaves is told by the next assistant row. A transcript that
-cannot be read is `Unfollowed` with the operating system's error number.
+and drops every other row, and every row with `isSidechain` true. A
+`<task-notification>` with no `<status>` tells progress, not an end. Work a
+subagent began starts in its own file, which is not followed, and ends in the
+main one: that end is of no work in flight, and moves nothing. A `Failed`
+moves the state as a turn's end does; the Nexus tells it to subscribers as
+`Failed` beside the `Changed`. The harness library's `Event` has no `Started`
+or `Compacted`: a compaction row is dropped, and the context it leaves is told
+by the next assistant row. A transcript that cannot be read is `Unfollowed`
+with the operating system's error number. The whole Follow, the transcript's
+creation waited for included, is bounded by its time: one inotify instance
+watches the directories and then the file, polled for what is left of the
+time, and a wake that brought no whole line of this session waits on for the
+rest of it.
 
 ## Sockets, bounds
 
 The shared serving does both sockets. The bare contract is the call on each.
 The public socket's transport bounds are the pair's admission; nobody is kept
-out of it. The meta socket carries `Configure` only.
+out of it. The meta socket carries `Configure` only, answered `Configured` or
+`Unconfigured`.
 
 ## Not done
 
 - The Capsule's socket is derived from the place, not configured: a Capsule
-  in another place cannot be called. The Notion's meta `Set` has two fields;
-  a third needs a design.
+  in another place cannot be called. The Notion's meta `Set` does not name it.
 - The Capsule pinned here (`7710542`, 1.2.3) takes its signal bare, and the
   Nexus greets with its digest. A live call needs the Capsule at 1.2.1 or
   later.
-- A Follow that waits for a transcript that never comes holds a translator
-  thread and the Nexus's loop until a row ends it.
+- A Follow time of zero, or below, is quiet at once, and a session up is
+  then followed without pause; nothing refuses it.
 - No live Claude has been run against it.

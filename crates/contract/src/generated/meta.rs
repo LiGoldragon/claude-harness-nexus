@@ -16,6 +16,7 @@ extern crate alloc;
 pub enum Set {
     Transcripts(harness::Transcripts),
     Session(capsule::signal::Session),
+    FollowTime(capsule::signal::Milliseconds),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -34,6 +35,7 @@ pub enum Input {
 )]
 pub enum Output {
     Configured(Set),
+    Unconfigured,
 }
 #[rustfmt::skip]
 #[allow(clippy::result_large_err, clippy::ptr_arg, clippy::borrowed_box)]
@@ -60,7 +62,7 @@ impl Answerable for Input {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-7771828601352704230i64),
+    ::signal::ContractDigest(7334615757853601883i64),
     &[::harness::DIGEST, ::capsule::signal::DIGEST],
 );
 #[rustfmt::skip]

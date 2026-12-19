@@ -1,12 +1,12 @@
 # claude-harness-nexus
 
-The Claude Harness Nexus 1.0.3: the Nexus that keeps the sessions of Claude
+The Claude Harness Nexus 1.1.0: the Nexus that keeps the sessions of Claude
 Code, each in a pane of the Capsule's Herdr session, their state read from
 Claude's transcripts, and the translator that is the only part to read them.
 Drawn whole from Notion claude-harness-nexus 0.2.0, brought to 0.3.0 (with
-harness-nexus 1.2.0, translator 0.2.0 and capsule-nexus 1.5.0), and its resets
-carried as 0.4.0 keeps them (harness-nexus 1.3.0); nothing of the
-implementation it replaces is kept.
+harness-nexus 1.2.0, translator 0.2.0 and capsule-nexus 1.5.0), its resets
+carried as 0.4.0 keeps them, and to 0.5.0 (harness-nexus 1.3.0): each Follow
+carries its own time; nothing of the implementation it replaces is kept.
 
 ## By hand
 
@@ -46,6 +46,7 @@ Resumed
 claude-harness Subscribe
 Subscribed.[ … ]
 Changed.{ … }
+Failed.{ … }
 ```
 
 ```sh
@@ -53,7 +54,12 @@ claude-harness-meta 'Configure.Transcripts./example/claude/projects'
 Configured.Transcripts./example/claude/projects
 claude-harness-meta 'Configure.Session.main'
 Configured.Session.main
+claude-harness-meta 'Configure.FollowTime.60000'
+Configured.FollowTime.60000
 ```
+
+A `Configure` whose Matrix file cannot be written answers `Unconfigured`, and
+changes nothing.
 
 ## The workspace
 
@@ -76,19 +82,24 @@ directory, with the bare Capsule signal.
 
 The Nexus does not start without its Matrix: an archive of
 `claude_harness::matrix` in `claude-harness-matrix.signal`, in the place's
-state directory. Write its configuration with the translator's tool, then
-start the pair:
+state directory. Write the first one with the translator's tool, then start
+the pair:
 
 ```sh
 claude-harness-configuration "$state/claude-harness-matrix.signal" \
-  '{ /home/li/.claude/projects main }'
+  '{ /home/li/.claude/projects main 60000 }'
 claude-harness-pair '{ main <runtime> <state> }' claude-harness-nexus claude-harness-translator 70000 8388608 25 1048576 64
 ```
 
-The two fields are the directory Claude keeps its transcripts under (each
-session's is `<project directory>/<session id>.jsonl`) and the Herdr session a
-pane is started in from now on; both are changed while running by
-`claude-harness-meta`.
+The three fields are the directory Claude keeps its transcripts under (each
+session's is `<project directory>/<session id>.jsonl`), the Herdr session a
+pane is started in from now on, and the Follow time: how long, in
+milliseconds, one Follow waits for a transcript to grow before it is quiet.
+The tool writes a file only where there is none, and refuses where one is
+there: from then on the Nexus alone writes it, and each is changed while
+running by `claude-harness-meta`. A file of an earlier format (a 1.0 file) is
+refused when the Nexus starts: it does not start, it says why on stderr, and
+the place gets a new file from this tool, the Follow time set there.
 
 ## Proof
 

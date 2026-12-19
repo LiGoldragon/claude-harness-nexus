@@ -1,6 +1,7 @@
 Signal
 [ :harness:[ Transcripts ]
-  :capsule:signal:[ Session ] ]
+  :capsule:signal:[ Session Milliseconds ] ]
 [ Configure.Set ]
-[ Configured.Set ]
-[ Set.[ Transcripts Session ] ]
+[ Configured.Set
+  Unconfigured ]
+[ Set.[ Transcripts Session FollowTime.Milliseconds ] ]

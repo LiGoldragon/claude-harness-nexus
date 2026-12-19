@@ -24,6 +24,7 @@ pub struct Follow_Data {
     pub transcripts: harness::Transcripts,
     pub session_id: harness::SessionId,
     pub offset: harness::Offset,
+    pub milliseconds: capsule::signal::Milliseconds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +64,7 @@ pub struct Following_Data_Followed_Data {
 )]
 pub enum Following_Data {
     Followed(Following_Data_Followed_Data),
+    Quiet,
     Unfollowed(i64),
 }
 #[rustfmt::skip]

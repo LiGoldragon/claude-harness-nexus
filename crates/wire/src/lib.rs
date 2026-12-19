@@ -61,7 +61,7 @@ pub const MATRIX_FILE_NAME: &str = "claude-harness-matrix.signal";
 mod tests {
     use signal::{ContractDigest, Contracted, Handshake, HandshakeReceipt};
 
-    /// These two values identify the 1.0.3 wire to outside clients: the
+    /// These two values identify the 1.1.0 wire to outside clients: the
     /// public socket's greeting and the meta socket's, each the digest of its
     /// contract and of the contracts it imports.
     #[test]
@@ -72,7 +72,7 @@ mod tests {
         );
         assert_eq!(
             claude_harness::meta::Input::greeting().contract_digest,
-            ContractDigest(-5_858_623_103_051_324_263)
+            ContractDigest(8_367_832_338_293_513_020)
         );
     }
 

@@ -16,6 +16,7 @@ extern crate alloc;
 pub struct Configuration {
     pub transcripts: harness::Transcripts,
     pub session: capsule::signal::Session,
+    pub milliseconds: capsule::signal::Milliseconds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

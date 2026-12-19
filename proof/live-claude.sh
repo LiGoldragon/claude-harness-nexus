@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live proof of the Claude Harness Nexus 1.0.3: a herdr session of its own,
+# The live proof of the Claude Harness Nexus 1.1.0: a herdr session of its own,
 # a Capsule Nexus pair on it, this Nexus's pair, and one Claude session
 # started, listed, subscribed to, stopped, resumed and ended.
 #
@@ -120,7 +120,7 @@ waits_for "$capsule_pid" "$runtime_place/capsule.sock" || { cat "$base/capsule.l
 
 # This Nexus, in the same place.
 "$bin/claude-harness-configuration" "$state_place/claude-harness-matrix.signal" \
-  "{ $projects $session }"
+  "{ $projects $session 60000 }"
 "$bin/claude-harness-pair" "$place" >"$base/pair.log" 2>&1 &
 pair_pid=$!
 waits_for "$pair_pid" "$runtime_place/claude-harness.sock" "$runtime_place/claude-harness-translator.sock" ||
@@ -128,6 +128,7 @@ waits_for "$pair_pid" "$runtime_place/claude-harness.sock" "$runtime_place/claud
 
 ask "$bin/claude-harness-meta" "Configure.Session.$session"
 ask "$bin/claude-harness-meta" "Configure.Transcripts.$projects"
+ask "$bin/claude-harness-meta" "Configure.FollowTime.5000"
 
 "$bin/claude-harness" Subscribe >"$base/subscribe.log" 2>&1 &
 subscribe_pid=$!

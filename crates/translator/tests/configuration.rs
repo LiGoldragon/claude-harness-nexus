@@ -1,8 +1,8 @@
 #![cfg(feature = "text")]
-//! The tool that writes the Nexus's Matrix file: the archive it writes is the
-//! one the Nexus reads.
+//! The tool that writes the Nexus's first Matrix file: the archive it writes
+//! is the one the Nexus reads, and it writes none where one is there.
 
-use capsule::signal::Session;
+use capsule::signal::{Milliseconds, Session};
 use claude_harness::matrix::Configuration;
 use claude_harness_nexus_wire::matrix_file::MatrixFile;
 use harness::{SessionId, Transcripts};
@@ -29,6 +29,7 @@ fn configuration() -> Configuration {
     Configuration {
         transcripts: Transcripts("/home/li/.claude/projects".into()),
         session: Session("main".into()),
+        milliseconds: Milliseconds(60_000),
     }
 }
 
@@ -38,7 +39,7 @@ fn the_file_it_writes_is_the_matrix_the_nexus_reads() {
     let file = directory.join(claude_harness_nexus_wire::MATRIX_FILE_NAME);
     let output = tool(&[
         file.to_str().expect("path"),
-        "{ /home/li/.claude/projects main }",
+        "{ /home/li/.claude/projects main 60000 }",
     ]);
     assert!(output.status.success(), "{output:?}");
     let matrix = MatrixFile::at(&file).read().expect("the archive");
@@ -54,24 +55,23 @@ fn the_file_it_writes_is_the_matrix_the_nexus_reads() {
 }
 
 #[test]
-fn a_file_that_is_there_keeps_its_sessions_and_has_its_configuration_replaced() {
+fn a_file_that_is_there_is_refused_and_left_as_it_is() {
     let directory = directory("kept");
     let path = directory.join(claude_harness_nexus_wire::MATRIX_FILE_NAME);
     let file = MatrixFile::at(&path);
     let mut kept = claude_harness_nexus_wire::matrix_file::Matrix::of(configuration());
     kept.resets.0.push(SessionId("5c81d2f7".into()));
     file.write(&kept).expect("a file");
-    let output = tool(&[path.to_str().expect("path"), "{ /other/projects side }"]);
-    assert!(output.status.success(), "{output:?}");
-    let matrix = file.read().expect("the archive");
-    assert_eq!(
-        matrix.configuration,
-        Configuration {
-            transcripts: Transcripts("/other/projects".into()),
-            session: Session("side".into()),
-        }
+    let output = tool(&[
+        path.to_str().expect("path"),
+        "{ /other/projects side 1000 }",
+    ]);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("a Matrix is there already"),
+        "{output:?}"
     );
-    assert_eq!(matrix.resets, kept.resets);
+    assert_eq!(file.read().expect("the archive"), kept);
     let _ = std::fs::remove_dir_all(directory);
 }
 
@@ -81,7 +81,7 @@ fn what_is_not_a_configuration_writes_nothing() {
     let file = directory.join(claude_harness_nexus_wire::MATRIX_FILE_NAME);
     let refused = tool(&[
         file.to_str().expect("path"),
-        "{ /home/li/.claude/projects }",
+        "{ /home/li/.claude/projects main }",
     ]);
     assert!(!refused.status.success());
     assert!(!file.exists());

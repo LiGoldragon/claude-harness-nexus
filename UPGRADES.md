@@ -1,5 +1,92 @@
 # Upgrades
 
+## 1.1.0 — a subversion: the Follow time, Unconfigured, one writer, the newest alone, Failed and background work
+
+**Move all peers together; a Matrix file of an earlier format is refused.** The
+Matrix file's format changes (its configuration gains the Follow time), so this
+is a subversion. The 1.0 line ran only in test places, so nothing is upgraded:
+the Nexus does not start on an earlier file, and the place gets a new file from
+`claude-harness-configuration`. The meta signal changes, so its greeting changes; the public
+signal's Ethos is unchanged, and so is its greeting. The emission changes, so
+the Nexus and its translator move together, as the pair launches them. Every
+member is 1.1.0. To Notion claude-harness-nexus 0.5.0 and harness-nexus 1.3.0,
+fixing what was left of the tranche 2 audit's Claude section.
+
+| Greeting | 1.0.3 | 1.1.0 |
+|---|---|---|
+| public socket | `-6230798714045053707` | `-6230798714045053707` (unchanged) |
+| meta socket | `-5858623103051324263` | `8367832338293513020` |
+| the Capsule, as this Nexus greets it | `-3614506294519479433` | `-3614506294519479433` (unchanged) |
+
+- **The Follow time** (audit A2, Claude 2; Notion 0.5.0). The emission's
+  `Follow.{ Transcripts SessionId Offset Milliseconds }` carries the time it
+  may wait (`Milliseconds` from the Capsule's signal), and `Following` gains
+  `Quiet`. The translator waits on its inotify watch for that time at most:
+  growth by a whole line answers `Followed` at once, the time passing with no
+  growth answers `Quiet`, which changes nothing and keeps no offset. The
+  Nexus emits Follow again only while the session is kept and its harness is
+  up (it has a pane); otherwise the loop ends. A Follow of a stopped or ended
+  session no longer waits for good, so no loop, connection, translator thread
+  or inotify instance leaks. No other mechanism ends a Follow. The meta
+  `Set` gains `FollowTime.Milliseconds`
+  (`claude-harness-meta 'Configure.FollowTime.60000'`), and the Matrix's
+  `Configuration` is `{ Transcripts Session Milliseconds }`.
+- **A Matrix file of an earlier format is refused.** There is no upgrade of
+  the 1.0 file. A file that does not restore as the current `Matrix` is
+  refused at open, the Nexus does not start and says why on stderr, and the
+  place gets a new file from `claude-harness-configuration`, with the Follow
+  time set there (`Configure.FollowTime` sets another, running). No time is
+  written in code and none is borrowed, such as the pair's frame deadline. The
+  nexus library offers no file that begins with the digest of the type it
+  holds, so an earlier file is told only by failing to restore. A 1.0 Nexus
+  cannot read a 1.1 file.
+- **`Unconfigured`** (D5). A meta `Configure` whose Matrix cannot be written
+  answers `Unconfigured`, a bare output after `Configured`; nothing changes,
+  in the file or in memory.
+- **One writer of the Matrix file** (Claude 9). Only the Nexus writes it.
+  `claude-harness-configuration` writes one only where there is none, the
+  first configuration (archived beside, then hard-linked into place, which the
+  kernel refuses where a file is there), and otherwise refuses and says so; it
+  no longer replaces the configuration of a file that is there. Its datom
+  takes the Follow time third: `'{ /home/li/.claude/projects main 60000 }'`.
+- **What a subscriber is told** (Claude 7, `SUBSCRIBER_CAPACITY`).
+  `Subscribed` once, then `Changed` and `Failed`. A subscriber that has not
+  yet taken a session's last `Changed` is given that session's newest alone
+  (its last `Failed` likewise), so nothing queues and no number bounds it; a
+  subscriber is never handed every session anew. The shared `nexus`
+  Publisher cannot do this (it keeps changes in order up to a capacity and
+  re-sends the state as `Lagged`), so the subscribers are kept in this
+  repository (`crates/daemon/src/subscribers.rs`); `nexus-serving` carries
+  the stream unchanged, and no shared change was made. `SUBSCRIBER_CAPACITY`
+  is gone. `futures-util`, already in the lock, is now a dependency of the
+  Nexus crate (it was a dev-dependency).
+- **Failed** (D4). An `assistant` row with `isApiErrorMessage` true and
+  `stop_reason` not `tool_use` is the turn's end and gives the library's
+  `Event::Failed`, its text `message.content[0].text`; its synthetic usage
+  counts no tokens. The Nexus publishes `Failed.{ SessionId Failure }` to
+  subscribers beside the `Changed`. An error row with `stop_reason`
+  `tool_use`, a broken stream Claude recovers from, means nothing.
+- **Background work** (D3). A `user` row's `toolUseResult` starts work:
+  `backgroundTaskId` (a shell), `status` `async_launched` with `agentId` (a
+  subagent), `taskId` with `persistent` and `timeoutMs` (a monitor); a
+  `queue-operation` `enqueue` whose content is a `<task-notification>` holding
+  a `<status>` ends each `<task-id>` in it, skipping `__orphan_summary__:` and
+  `s` ids. They give `WorkStarted.WorkId` and `WorkEnded.WorkId`, kept in
+  `Kept`'s `⟦ WorkId ⟧`, so a turn that ends with work in flight is Waiting.
+- **Pins.** Unchanged: harness-nexus-library 1.0.2 at `1baa0d9`;
+  `capsule-contract`, `loom` and `message` 1.2.3 at capsule-nexus `7710542`;
+  the translator libraries at `1c5c8f1` and shared-translator at `ec49803`.
+  The contracts are regenerated with Ethos Zero `ab7a180`, as before:
+  `meta.rs`, `matrix.rs` and `emission.rs` change, `signal.rs` does not.
+- **Tests.** Updated in place: the rows for a failed turn and for background
+  work; a quiet Follow (the transcript absent, a partial line, another
+  session's growth, no time at all); a quiet Follow emitted again while up
+  and the loop's end once down; an adopted session without a pane, quiet,
+  followed no more; the Follow time read into each Follow; `Unconfigured`
+  changing nothing; a subscriber given each session's newest alone, and
+  `Failed` beside the `Changed`; a 1.0 file refused and left as it is; the tool refusing a file that is
+  there; the meta datoms of `FollowTime` and `Unconfigured`.
+
 ## 1.0.3 — a revision: the strict transitions, resets under one lock, and the Matrix written on change
 
 **Move all peers together, and the Capsule to 1.2.1 or later; a 1.0.2 peer

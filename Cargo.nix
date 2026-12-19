@@ -320,7 +320,7 @@ rec {
       };
       "claude-harness-contract" = rec {
         crateName = "claude-harness-contract";
-        version = "1.0.3";
+        version = "1.1.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "claude_harness";
@@ -416,7 +416,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "1.0.3";
+        version = "1.1.0";
         edition = "2021";
         crateBin = [
           {
@@ -440,6 +440,11 @@ rec {
           {
             name = "claude-harness-nexus-wire";
             packageId = "claude-harness-nexus-wire";
+          }
+          {
+            name = "futures-util";
+            packageId = "futures-util";
+            usesDefaultFeatures = false;
           }
           {
             name = "harness-nexus-library";
@@ -495,18 +500,11 @@ rec {
             features = [ "unix" ];
           }
         ];
-        devDependencies = [
-          {
-            name = "futures-util";
-            packageId = "futures-util";
-            usesDefaultFeatures = false;
-          }
-        ];
 
       };
       "claude-harness-nexus-translator" = rec {
         crateName = "claude-harness-nexus-translator";
-        version = "1.0.3";
+        version = "1.1.0";
         edition = "2021";
         crateBin = [
           {
@@ -630,7 +628,7 @@ rec {
       };
       "claude-harness-nexus-wire" = rec {
         crateName = "claude-harness-nexus-wire";
-        version = "1.0.3";
+        version = "1.1.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "claude_harness_nexus_wire";

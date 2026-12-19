@@ -8,6 +8,7 @@ use crate::emission::{
 };
 use harness::SessionId;
 use nexus::Unobserved;
+use std::time::Duration;
 use translator_contract::Emittable;
 
 /// A fresh session id, as Claude's own are: a version 4 UUID, written as
@@ -48,16 +49,19 @@ impl Emittable for Mint {
 impl Emittable for Follow_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    /// The transcript's rows after the offset, as events. A transcript that
-    /// cannot be read is `Unfollowed` with the operating system's error
-    /// number.
+    /// The transcript's rows after the offset, as events, once it grows by a
+    /// whole line; `Quiet` where its time passes first, a time below zero
+    /// passing at once. A transcript that cannot be read is `Unfollowed` with
+    /// the operating system's error number.
     fn emit(&self) -> Result<Following_Data, Unobserved> {
+        let time = Duration::from_millis(u64::try_from(self.milliseconds.0).unwrap_or(0));
         Ok(
-            match transcript::follow(&self.transcripts.0, &self.session_id.0, self.offset) {
-                Ok(followed) => Following_Data::Followed(Following_Data_Followed_Data {
+            match transcript::follow(&self.transcripts.0, &self.session_id.0, self.offset, time) {
+                Ok(Some(followed)) => Following_Data::Followed(Following_Data_Followed_Data {
                     event_vector: followed.events,
                     offset: followed.offset,
                 }),
+                Ok(None) => Following_Data::Quiet,
                 Err(error) => {
                     Following_Data::Unfollowed(i64::from(error.raw_os_error().unwrap_or(0)))
                 }

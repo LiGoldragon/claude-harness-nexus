@@ -1,11 +1,13 @@
 Emission
-[ :harness:[ SessionId Transcripts Offset Event ] ]
+[ :harness:[ SessionId Transcripts Offset Event ]
+  :capsule:signal:[ Milliseconds ] ]
 [ Mint
-  Follow.{ Transcripts SessionId Offset } ]
+  Follow.{ Transcripts SessionId Offset Milliseconds } ]
 [ Minting.[
     Minted.SessionId
     Unminted.Integer ]
   Following.[
     Followed.{ ⟦ Event ⟧ Offset }
+    Quiet
     Unfollowed.Integer ] ]
 []

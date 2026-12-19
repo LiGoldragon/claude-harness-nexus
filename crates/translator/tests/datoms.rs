@@ -4,8 +4,8 @@
 
 use capsule::signal::{Directory, Model, Pane, PaneId, QuintupleEffort, Session};
 use claude_harness::meta;
-use claude_harness::signal::{Adopt_Data, Input, Observed, Output, Start_Data};
-use harness::{Flow, SessionId, State, Tokens};
+use claude_harness::signal::{Adopt_Data, Failed_Data, Input, Observed, Output, Start_Data};
+use harness::{Failure, Flow, SessionId, State, Tokens};
 use loom::{Aspect, Domain, Faculty, ThreadName};
 use shared_translator::{decode, encode};
 use translator_serving::{Budgeting, ValidTextBudget};
@@ -134,6 +134,11 @@ fn the_outputs_of_the_notion_are_written_and_read_back() {
         pane_option: None,
     });
     assert_eq!(read::<Output>(&encode(&down)), down);
+    let failed = Output::Failed(Failed_Data {
+        session_id: session(SESSION),
+        failure: Failure("You've hit your weekly limit · resets 7am".into()),
+    });
+    assert_eq!(read::<Output>(&encode(&failed)), failed);
     for (text, output) in [
         ("Adopted", Output::Adopted),
         ("Stopped", Output::Stopped),
@@ -165,6 +170,7 @@ fn the_meta_inputs_of_the_notion_are_read_and_answered_as_they_were_asked() {
             "Configured.Transcripts./example/claude/projects",
         ),
         ("Configure.Session.main", "Configured.Session.main"),
+        ("Configure.FollowTime.60000", "Configured.FollowTime.60000"),
     ] {
         let meta::Input::Configure(set) = read::<meta::Input>(asked);
         assert_eq!(
@@ -173,4 +179,9 @@ fn the_meta_inputs_of_the_notion_are_read_and_answered_as_they_were_asked() {
         );
         assert_eq!(encode(&meta::Output::Configured(set)), answered);
     }
+    assert_eq!(
+        read::<meta::Output>("Unconfigured"),
+        meta::Output::Unconfigured
+    );
+    assert_eq!(encode(&meta::Output::Unconfigured), "Unconfigured");
 }
