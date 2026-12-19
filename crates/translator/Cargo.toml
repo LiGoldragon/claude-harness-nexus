@@ -1,0 +1,64 @@
+[package]
+name = "claude-harness-nexus-translator"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+# The translator holds every Claude word: the contract's `claude` feature
+# turns them on, under this crate's `text`.
+[lib]
+name = "claude_harness_translator"
+
+[dependencies]
+claude-harness-nexus-wire = { path = "../wire" }
+claude-harness-contract = { path = "../contract" }
+nexus-exchange.workspace = true
+shared-translator.workspace = true
+translator-client.workspace = true
+translator-serving.workspace = true
+signal.workspace = true
+
+[dev-dependencies]
+nexus.workspace = true
+claude-harness-contract = { path = "../contract" }
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+protos.workspace = true
+datom-codec.workspace = true
+capsule.workspace = true
+message.workspace = true
+harness.workspace = true
+loom.workspace = true
+
+[features]
+default = []
+text = ["claude-harness-contract/claude", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
+
+[[bin]]
+name = "claude-harness"
+path = "src/bin/claude-harness.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "claude-harness-meta"
+path = "src/bin/claude-harness-meta.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "claude-harness-place"
+path = "src/bin/claude-harness-place.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "claude-harness-translator"
+path = "src/bin/claude-harness-translator.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "claude-harness-pair"
+path = "src/bin/claude-harness-pair.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "claude-harness-configuration"
+path = "src/bin/claude-harness-configuration.rs"
+required-features = ["text"]

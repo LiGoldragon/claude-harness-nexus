@@ -1,0 +1,11 @@
+Emission
+[ :harness:[ SessionId Transcripts Offset Event ] ]
+[ Mint
+  Follow.{ Transcripts SessionId Offset } ]
+[ Minting.[
+    Minted.SessionId
+    Unminted.Integer ]
+  Following.[
+    Followed.{ ⟦ Event ⟧ Offset }
+    Unfollowed.Integer ] ]
+[]

@@ -1,0 +1,40 @@
+[package]
+name = "claude-harness-contract"
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The Claude Harness Nexus's contracts, authored in Ethos and generated whole:
+# its public signal, its meta signal, its matrix and its emission. The Nexus
+# links this crate without `claude`: it holds no string, no JSON and no file.
+# The translator turns `claude` on, and with it every word Claude's
+# transcripts are called by, and the minting of a session's id.
+[lib]
+name = "claude_harness"
+
+[features]
+default = []
+datom = ["dep:datom-codec", "dep:protos", "capsule/datom", "message/datom", "harness/datom", "loom/datom", "signal/datom", "nexus/datom"]
+claude = ["datom", "dep:serde", "dep:serde_json", "dep:rustix", "dep:translator-contract", "dep:shared-translator", "shared-translator/text", "dep:translator-serving", "translator-serving/text"]
+
+[dependencies]
+capsule.workspace = true
+message.workspace = true
+loom.workspace = true
+harness.workspace = true
+nexus.workspace = true
+signal.workspace = true
+datom-codec = { workspace = true, optional = true }
+protos = { workspace = true, optional = true }
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+rustix = { version = "1", features = ["fs", "event", "rand"], optional = true }
+translator-contract = { workspace = true, optional = true }
+shared-translator = { workspace = true, optional = true }
+translator-serving = { workspace = true, optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,11 @@
+Matrix
+[ signal:[ Observed ]
+  :harness:[ SessionId Transcripts Offset WorkId ]
+  :capsule:signal:[ Session Directory ] ]
+[ Configuration.{ Transcripts Session }
+  Sessions.⟦ Kept ⟧
+  Kept.{ Observed Directory Offset ⟦ WorkId ⟧ }
+  Resets.⟦ SessionId ⟧ ]
+[]
+[]
+[]

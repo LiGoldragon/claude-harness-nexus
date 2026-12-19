@@ -1,0 +1,37 @@
+[package]
+name = "claude-harness-nexus"
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The Nexus holds the contract without `claude`: no string, no JSON and no
+# transcript are touched here; they are the translator's. It calls the
+# Capsule Nexus by Signal, Nexus to Nexus, as vision translator 0 draws it.
+[lib]
+name = "claude_harness_nexus"
+
+[[bin]]
+name = "claude-harness-nexus"
+path = "src/main.rs"
+
+[dependencies]
+claude-harness-contract = { path = "../contract" }
+claude-harness-nexus-wire = { path = "../wire" }
+capsule.workspace = true
+loom.workspace = true
+harness.workspace = true
+signal.workspace = true
+nexus.workspace = true
+nexus-exchange.workspace = true
+nexus-querying.workspace = true
+nexus-serving.workspace = true
+shared-translator.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+nix = { version = "0.30", features = ["fs", "poll", "user"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"

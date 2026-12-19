@@ -1,0 +1,27 @@
+Signal
+[ :nexus:[ Unobserved ]
+  :harness:[ SessionId State Tokens Failure ]
+  :loom:[ ThreadName ]
+  :capsule:signal:[ Pane Model Directory ] ]
+[ Start.{ ThreadName Model Directory }
+  Adopt.{ SessionId ThreadName Model Directory Option< Pane > }
+  Stop.SessionId
+  Resume.SessionId
+  HarnessReset.SessionId
+  End.SessionId
+  List
+  Subscribe ]
+[ Started.SessionId
+  Adopted
+  Stopped
+  Resumed
+  Reset
+  Ended
+  Listed.⟦ Observed ⟧
+  Subscribed.⟦ Observed ⟧
+  Changed.Observed
+  Failed.{ SessionId Failure }
+  Unknown
+  Refused.Integer
+  Unobserved ]
+[ Observed.{ SessionId ThreadName Model State Tokens Option< Pane > } ]

@@ -1,8 +1,0 @@
-Memory
-[ harness:[ FilePath ]
-  flow:[ FlowId ]
-  claude_harness:[ ReadFrom ] ]
-[ Watch.{ FlowId FilePath ReadFrom } ]
-[]
-[]
-[]

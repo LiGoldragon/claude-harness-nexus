@@ -1,30 +1,36 @@
-## 0.8.2 — Reported follows the Records commit
+# Upgrades
 
-A Report is answered with Reported only after its Records archive has been
-replaced. A failed write produces neither Reported nor Changed. If the caller
-has gone away after a successful commit, subscribers still receive Changed.
+## 1.0.0 — a new version line: the rewrite from Notion claude-harness-nexus 0.2.0
 
-The domain trace and its caller envelopes now come from library.ethos.
-Started carries UnixEpochNanoseconds rather than a bare integer. The trace
-reader opens this release's 0.8.2 file; historical traces remain untouched.
-The subscriber and Prepare wires and the 0.8.0 Records file are unchanged.
+**A new Nexus, not an upgrade of the one before it** (0.8.x). It is built from
+the vision alone and keeps nothing of the earlier implementation: its crates,
+its hook, its stores, its sockets and its configuration are all new. Move
+nothing across; start it with `claude-harness-configuration` and
+`claude-harness-pair`.
 
-## 0.8.1 — Claude observations on nexus
-
-The daemon, translator and domain library ship together at 0.8.1. Claude now
-uses the shared Nexus listener, subscription-state and emission outcome types;
-it no longer runs a process manager or depends on process-library.
-
-Both witnesses, hooks and transcript rows, publish every event as Changed
-except a TurnEnded received while the turn is already Rested or Waiting.
-Two prompt submissions therefore produce two Changed frames.
-
-The subscriber and Prepare contracts, framing, socket names and Place arguments
-are unchanged. Records still uses the original 0.8.0 archive and filename;
-observations, watch offsets, hooks, hook client and row count reopen in place.
-The trace now records calls, row batches, changes and preparation outcomes in
-a versioned domain archive. claude-harness-trace reads that archive. No process
-trace is written or converted; existing process trace files remain untouched.
-
-Paired bootstrap and the shared exchange wire are not part of this release.
-They belong to the next version, coordinated with Flow's client move.
+- **Members**: `claude-harness-contract` (lib `claude_harness`),
+  `claude-harness-nexus-wire`, `claude-harness-nexus` (the Nexus) and
+  `claude-harness-nexus-translator`, each 1.0.0.
+- **Contracts**: Notion's four Ethos blocks (signal, meta, matrix, emission),
+  exactly as written, generated together with Ethos Zero 41 (`ab7a180`).
+- **Imports**: harness-nexus-library 1.0.0 (`27361f3`); the Capsule's `Pane`,
+  `Session`, `Model`, `Directory` and `Harness`, its `loom` and its `message`,
+  from capsule-nexus `91de1dc`.
+- **The envelope**: the bare signal, with the identity `Enveloping`; no
+  `Call.{ Caller … }`, no `Failed` string.
+- **The Capsule is called by Signal**, Nexus to Nexus, from the Nexus itself
+  (`nexus-querying`, one connection for each call), and not through its
+  translator: vision translator 0 draws a Nexus's call to another as signal,
+  directly, never a translator. Its socket is `capsule.sock` in the place's
+  runtime directory; the Notion's meta `Set` has no field for it.
+  The Capsule must be at 1.1.1 or later, whose public socket takes its signal
+  bare.
+- **The Matrix is kept**: one signal file in the state directory, rewritten
+  whole before each answer that changed it. A session outlives a restart.
+- **Following**: a loop per session with a pane, one Follow outstanding, each
+  event applied with `State::after`; a subscription is a stream of
+  `Subscribed` and `Changed`. `Failed` is declared and produced by nothing:
+  no row of Claude's transcript is a failure.
+- **Pins**: nexus `7708f8f`, signal `f8483cd`, translator `d59fb48`
+  (contract, serving, client) and `ec49803` (shared translator), datom-codec
+  `f95ddde`, protos `e1d7e96`.
