@@ -1,6 +1,6 @@
 # Upgrades
 
-## 1.2.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator 0.14.1, Capsule 1.3.1
+## 1.2.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator sub-crates `ff0629a` (root 0.14.0 `6c878ba`), Capsule 1.3.1
 
 **Move all peers together; a 1.1.8 peer does not greet.** Every greeting
 moves, and the old values are refused with the new digest. The greeting is now
@@ -9,8 +9,7 @@ the `Input`'s digest composed with the `Output`'s
 new values are printed from this build (a probe crate on this workspace's
 lock, `<claude_harness::signal::Input as Greeting>::GREETING` and the others).
 Every member is 1.2.0. The tests, claude-harness-nexus-tests, are a repository
-of their own and take this repin in theirs (its `tests/contract.rs` reads
-`DIGEST`).
+of their own and take this repin in theirs, at 0.2.0.
 
 | Greeting | 1.1.8 | 1.2.0 |
 |---|---|---|

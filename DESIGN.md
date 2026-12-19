@@ -386,7 +386,7 @@ Matrix file it writes.
   in another place cannot be called. The Notion's meta `Set` does not name it.
 - The Capsule pinned here (`f779ba5`, 1.3.1) takes its signal bare, and the
   Nexus greets it with `1933157206963538476`. A live call needs the Capsule at
-  1.3.0.
+  1.3.1.
 - No live Claude has been run against it.
 - The subscribers' mailbox is still this Nexus's own (`subscribers`):
   harness-nexus 1.5.0 has it written once, in the nexus library, which does
