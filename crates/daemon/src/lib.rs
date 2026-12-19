@@ -14,7 +14,10 @@
 //! answers with, and emits it again. Each loop has an epoch; a Stop, an End, a
 //! Resume, a HarnessReset or a List that finds the pane gone makes the
 //! loop's epoch stale, and a Follow that answers late is dropped unread, to
-//! be read again from the offset kept.
+//! be read again from the offset kept. A loop whose Follow was refused or
+//! went unobserved ends, and the next event that can make following possible
+//! again sets it going: a List, a Resume or a HarnessReset of the session
+//! while its harness is up, or a Configure of the transcripts.
 
 // The contract's own `Answering` returns the `Output` itself as the refusal, and
 // the generated trait allows its size; the Nexus's own methods answer in the same
@@ -464,9 +467,21 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         working.loops.remove(session);
     }
 
+    /// The session followed again where its harness is up and its loop has
+    /// ended: on an input or a configuration that concerns it, never on the
+    /// loop's own end, so a Follow refused again waits for the next one.
+    fn refollowed(&self, working: &mut Working, session: &SessionId) {
+        let up = working
+            .kept(session)
+            .is_some_and(|kept| kept.observed.pane_option.is_some());
+        if up && !working.loops.contains_key(session) {
+            self.follow(working, session);
+        }
+    }
+
     /// The session's Follow, emitted again and again while its epoch is the
     /// current one and its harness is up. A Follow that is refused or
-    /// unobserved ends the loop; a List sets it going again.
+    /// unobserved ends the loop; `refollowed` sets it going again.
     fn following(self, session: SessionId, epoch: u64) {
         loop {
             let follow = {
@@ -666,7 +681,8 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
 }
 
 /// The public signal: each input is its calls, in order, and the first
-/// refusal is its answer.
+/// refusal is its answer. A Stop and an End change the Matrix whatever the
+/// Close answers.
 impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
     for Claude<Carrying, Calling>
 {
@@ -710,22 +726,26 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
         Ok(())
     }
 
+    /// Its pane becomes `None` whatever the Close answers; a Close that was
+    /// refused or went unobserved is still the answer.
     fn stop(&self, session: &SessionId) -> Result<(), Output> {
         let placed = self.placed(session)?;
-        if let Some(pane) = placed.pane_option {
-            self.pane_closed(pane)?;
-        }
+        let closed = placed
+            .pane_option
+            .map_or(Ok(()), |pane| self.pane_closed(pane));
         let mut working = self.working();
         working.matrix.resets.0.retain(|waiting| waiting != session);
         self.paneless(&mut working, session);
         self.keep(&working);
-        Ok(())
+        closed
     }
 
-    /// A session that has a pane is up already: nothing is started for it.
+    /// A session that has a pane is up already: nothing is started for it,
+    /// and a Follow of it that ended is emitted again.
     fn resume(&self, session: &SessionId) -> Result<(), Output> {
         let placed = self.placed(session)?;
         if placed.pane_option.is_some() {
+            self.refollowed(&mut self.working(), session);
             return Ok(());
         }
         let pane = self.pane_started(session, Launch::Resume, &placed)?;
@@ -747,15 +767,20 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
         if !working.matrix.resets.0.contains(session) {
             working.matrix.resets.0.push(session.clone());
         }
+        // Its next Rested is read by its Follow: one that ended is emitted
+        // again.
+        self.refollowed(&mut working, session);
         self.keep(&working);
         Ok(())
     }
 
+    /// The session leaves `Sessions` whatever the Close answers; a Close that
+    /// was refused or went unobserved is still the answer.
     fn end(&self, session: &SessionId) -> Result<(), Output> {
         let placed = self.placed(session)?;
-        if let Some(pane) = placed.pane_option {
-            self.pane_closed(pane)?;
-        }
+        let closed = placed
+            .pane_option
+            .map_or(Ok(()), |pane| self.pane_closed(pane));
         let mut working = self.working();
         let position = working
             .matrix
@@ -772,7 +797,7 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
         working.matrix.resets.0.retain(|waiting| waiting != session);
         Self::unfollow(&mut working, session);
         self.keep(&working);
-        Ok(())
+        closed
     }
 
     /// The Capsule is asked for the panes of the Session configured now and of
@@ -816,8 +841,8 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
         for (session, pane) in held {
             if !listed.contains(&pane) {
                 self.paneless(&mut working, &session);
-            } else if !working.loops.contains_key(&session) {
-                self.follow(&mut working, &session);
+            } else {
+                self.refollowed(&mut working, &session);
             }
         }
         self.keep(&working);
@@ -833,7 +858,8 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
 
 /// The meta signal: a Configure changes the Matrix and keeps it whole where
 /// it lives. A Matrix that cannot be written is reported, and the change
-/// stands, since its answer has no refusal to carry.
+/// stands, since its answer has no refusal to carry. New transcripts are
+/// followed: each session up whose Follow ended is followed again.
 impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
     for Claude<Carrying, Calling>
 {
@@ -842,6 +868,16 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
         match set {
             Set::Transcripts(transcripts) => {
                 working.matrix.configuration.transcripts = transcripts.clone();
+                let sessions: Vec<SessionId> = working
+                    .matrix
+                    .sessions
+                    .0
+                    .iter()
+                    .map(|kept| kept.observed.session_id.clone())
+                    .collect();
+                for session in sessions {
+                    self.refollowed(&mut working, &session);
+                }
             }
             Set::Session(session) => working.matrix.configuration.session = session.clone(),
         }
@@ -1464,21 +1500,60 @@ mod tests {
         assert_eq!(fixture.capsule.asked().len(), 2);
     }
 
+    /// Each way a Close can fail, and the answer a Stop or an End gives it.
+    fn unclosed() -> Vec<(Result<CapsuleOutput, Unobserved>, Output)> {
+        vec![
+            (Ok(CapsuleOutput::Unclosed(2)), Output::Refused(2)),
+            (
+                Ok(CapsuleOutput::Unobserved(Unobserved::Unanswered)),
+                Output::Unobserved(Unobserved::Unanswered),
+            ),
+            (
+                Err(Unobserved::Unsubmitted),
+                Output::Unobserved(Unobserved::Unsubmitted),
+            ),
+        ]
+    }
+
     #[test]
-    fn a_pane_the_capsule_will_not_close_is_kept_and_refused() {
-        let fixture = started_fixture(
-            "unclosed",
-            vec![Ok(CapsuleOutput::Unclosed(2)), Err(Unobserved::Unanswered)],
-        );
-        assert_eq!(
-            Input::Stop(session("s1")).answer(&fixture.claude),
-            Output::Refused(2)
-        );
-        assert_eq!(
-            Input::End(session("s1")).answer(&fixture.claude),
-            Output::Unobserved(Unobserved::Unanswered)
-        );
-        assert_eq!(pane_of(&fixture, "s1"), Some(pane("3")));
+    fn a_stop_whose_close_fails_is_answered_so_and_the_pane_is_dropped_still() {
+        for (answer, expected) in unclosed() {
+            let fixture = started_fixture("stop-unclosed", vec![answer]);
+            assert_eq!(Input::Stop(session("s1")).answer(&fixture.claude), expected);
+            assert_eq!(fixture.capsule.asked()[1], CapsuleInput::Close(pane("3")));
+            assert_eq!(pane_of(&fixture, "s1"), None);
+            assert!(!fixture.claude.working().loops.contains_key(&session("s1")));
+            assert_eq!(
+                MatrixFile::in_state(&fixture.state).read().unwrap(),
+                fixture.claude.matrix()
+            );
+            // Without a pane it is stopped, and closes nothing.
+            assert_eq!(
+                Input::Stop(session("s1")).answer(&fixture.claude),
+                Output::Stopped
+            );
+            assert_eq!(fixture.capsule.asked().len(), 2);
+        }
+    }
+
+    #[test]
+    fn an_end_whose_close_fails_is_answered_so_and_the_session_leaves_still() {
+        for (answer, expected) in unclosed() {
+            let fixture = started_fixture("end-unclosed", vec![answer]);
+            assert_eq!(Input::End(session("s1")).answer(&fixture.claude), expected);
+            assert_eq!(fixture.capsule.asked()[1], CapsuleInput::Close(pane("3")));
+            assert!(fixture.claude.observed().is_empty());
+            assert!(MatrixFile::in_state(&fixture.state)
+                .read()
+                .unwrap()
+                .sessions
+                .0
+                .is_empty());
+            assert_eq!(
+                Input::End(session("s1")).answer(&fixture.claude),
+                Output::Unknown
+            );
+        }
     }
 
     #[test]
@@ -1829,6 +1904,74 @@ mod tests {
         assert_eq!(fixture.emitting.follows().len(), 1);
         Input::List.answer(&fixture.claude);
         eventually("its Follow again", || fixture.emitting.follows().len() == 2);
+    }
+
+    /// Waits until the session's loop has ended, then that nothing more is
+    /// emitted on its own: an ended loop is set going by what comes in, not
+    /// by itself.
+    fn ended_and_quiet(fixture: &Fixture, follows: usize) {
+        fixture
+            .followed
+            .send(Following_Data::Unfollowed(2))
+            .unwrap();
+        eventually("its loop ended", || {
+            !fixture.claude.working().loops.contains_key(&session("s1"))
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(fixture.emitting.follows().len(), follows);
+    }
+
+    #[test]
+    fn a_follow_that_ended_is_emitted_again_by_an_input_or_a_configuration_that_concerns_it() {
+        let fixture = started_fixture("refollow-input", vec![closed(), started("4")]);
+        fixture
+            .followed
+            .send(events(vec![Event::PromptSubmitted], 10))
+            .unwrap();
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        ended_and_quiet(&fixture, 2);
+        // A Resume of a session up starts nothing, and follows it again from
+        // the offset kept.
+        assert_eq!(
+            Input::Resume(session("s1")).answer(&fixture.claude),
+            Output::Resumed
+        );
+        eventually("its Follow after the Resume", || {
+            fixture.emitting.follows().len() == 3
+        });
+        assert_eq!(fixture.emitting.follows()[2].offset, Offset(10));
+        assert_eq!(fixture.capsule.asked().len(), 1);
+        ended_and_quiet(&fixture, 3);
+        // New transcripts are followed.
+        claude_harness::meta::Answerable::answer(
+            &claude_harness::meta::Input::Configure(Set::Transcripts(Transcripts(
+                "/elsewhere".into(),
+            ))),
+            &fixture.claude,
+        );
+        eventually("its Follow after the Configure", || {
+            fixture.emitting.follows().len() == 4
+        });
+        assert_eq!(
+            fixture.emitting.follows()[3].transcripts,
+            Transcripts("/elsewhere".into())
+        );
+        ended_and_quiet(&fixture, 4);
+        // A HarnessReset of a session that works waits for its next Rested,
+        // which its Follow, emitted again, reads.
+        assert_eq!(
+            Input::HarnessReset(session("s1")).answer(&fixture.claude),
+            Output::Reset
+        );
+        eventually("its Follow after the HarnessReset", || {
+            fixture.emitting.follows().len() == 5
+        });
+        fixture
+            .followed
+            .send(events(vec![Event::TurnEnded], 20))
+            .unwrap();
+        eventually("the reset", || pane_of(&fixture, "s1") == Some(pane("4")));
+        assert!(fixture.claude.matrix().resets.0.is_empty());
     }
 
     #[test]

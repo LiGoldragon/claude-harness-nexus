@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.0.1
+# Claude Harness Nexus 1.0.2
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -68,10 +68,10 @@ when it has none.
 |---|---|---|---|---|
 | `Start` | `Start` in the configured `Session`, the thread's name, `Claude`, the model with its effort, the directory, `Some.Begin.<id>` | `Mint` first, then the session's Follow | joins: Dry, with its pane, offset 0 | `Started`; `Unlaunchable`; `Refused.n` |
 | `Adopt` | none | the session's Follow, from offset 0 | joins: Dry, with the pane given or none | `Adopted` |
-| `Stop` | `Close` where it has a pane | none | pane `None`; its state rests (`State::down`); no Follow | `Stopped`; `Refused.n` |
-| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane | then Follow from the offset kept | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
-| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now | its Follow, again | its id joins `Resets` until its next Rested; no pane: nothing | `Reset`; `Unlaunchable`; `Refused.n` |
-| `End` | `Close` where it has a pane | none | leaves; a last `Changed` tells it `Ended` | `Ended`; `Refused.n` |
+| `Stop` | `Close` where it has a pane | none | pane `None`; its state rests (`State::down`); no Follow; whatever the Close answers | `Stopped`; `Refused.n` |
+| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane | then Follow from the offset kept; with a pane, a Follow that ended, again | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
+| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now | its Follow, again; waiting, a Follow that ended, again | its id joins `Resets` until its next Rested; no pane: nothing | `Reset`; `Unlaunchable`; `Refused.n` |
+| `End` | `Close` where it has a pane | none | leaves, whatever the Close answers; a last `Changed` tells it `Ended` | `Ended`; `Refused.n` |
 | `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | a pane the Capsule no longer lists: `None`, rested; a pane it lists whose Follow ended: followed again | `Listed`; `Refused.n` |
 | `Subscribe` | none | none | none | `Subscribed`, then `Changed` |
 
@@ -86,7 +86,9 @@ with no outcome is `Unobserved` with what the lane says.
 
 A `Resume` of a session that already has a pane starts nothing (a second pane
 would be a second Claude on one session); a `Stop` or an `End` of one that has
-none closes nothing.
+none closes nothing. A `Stop` or an `End` whose `Close` is refused or goes
+unobserved answers so, as the Capsule's own abandoning does, and changes the
+Matrix all the same.
 
 A `HarnessReset` closes the pane and starts the other; between them the
 session has no pane. If the new pane is refused the session stays without one,
@@ -109,8 +111,12 @@ A session's loop is a thread of its own, holding one Follow outstanding. Each
 loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List that
 finds the pane gone makes it stale, and a Follow that answers late is dropped
 unread, to be read again from the offset kept. A Follow that is `Unfollowed`,
-or unobserved, ends the loop (reported on standard error), and a `List` that
-finds the pane still listed sets it going again. An adopted session without a
+or unobserved, ends the loop (reported on standard error). The next event that
+can make following possible again sets it going, while the session has a
+pane: a `List` that finds the pane still listed, a `Resume` or a waiting
+`HarnessReset` of the session, or a `Configure` of the transcripts. Nothing
+sets it going on its own end, so a Follow that is refused again waits for the
+next of them. An adopted session without a
 pane is followed once from offset 0, its state read, and then rested.
 
 A `HarnessReset` that waits is done by the loop that applies the event

@@ -1,5 +1,29 @@
 # Upgrades
 
+## 1.0.2 — a revision: Stop and End change the Matrix, and an ended Follow is set going again
+
+**Nothing to move.** The Matrix and both contracts are unchanged: the public
+socket still greets with `-4365662980378967752` and the meta socket with
+`-3797420828375796492`, before and after; the Capsule is greeted with
+`3492370245616432822` as before. Every member is 1.0.2.
+
+- **Stop and End, whatever the Close answers** (tranche 2 audit, Claude 3). A
+  `Stop` takes the session's pane to `None` and an `End` takes the session out
+  of `Sessions` even when the Capsule answers `Unclosed` or goes unobserved;
+  the refusal is still the answer (`Refused.n`, `Unobserved`), as the
+  Capsule's own abandoning does. A pane already gone no longer holds its
+  session un-Stoppable and un-Endable until a `List`.
+- **An ended Follow, set going again** (Claude 4). A Follow that is refused or
+  unobserved still ends its loop. It is set going again, while the session
+  has a pane, by a `List` that still lists the pane (as before), a `Resume` of
+  the session, a `HarnessReset` of it that waits for its next Rested, and a
+  meta `Configure` of the transcripts. Nothing restarts a loop on its own end,
+  so no timer is needed and nothing spins.
+- **Tests.** A Stop and an End whose Close is `Unclosed`, unanswered or
+  unsubmitted answer so and change the Matrix; an ended Follow is quiet, and
+  is emitted again by a Resume, a Configure of the transcripts and a waiting
+  HarnessReset, whose reset then fires.
+
 ## 1.0.1 — a revision: to Notion claude-harness-nexus 0.3.0
 
 **Move all peers together; a 1.0.0 peer does not greet.** The Matrix is
