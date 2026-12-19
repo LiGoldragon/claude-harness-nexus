@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.7
+# Claude Harness Nexus 1.1.8
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -33,7 +33,9 @@ notice ends every task id in it, with no prefix rule, and an end of an id the
 session never started changes nothing. In 1.1.7, to harness-nexus 1.6.0, what
 Claude's transcript tells is read exactly: a monitor's result is its `taskId`,
 `persistent` and `timeoutMs` alone, and a `Failed` row's failure is
-`message.content[0].text` alone.
+`message.content[0].text` alone. In 1.1.8 the pins move to Capsule 1.2.5 and
+message-nexus 0.2.0, one revision of each in the lock, and nothing the Nexus
+does changes.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -375,9 +377,9 @@ Matrix file it writes.
 
 - The Capsule's socket is derived from the place, not configured: a Capsule
   in another place cannot be called. The Notion's meta `Set` does not name it.
-- The Capsule pinned here (`e2edf14`, 1.2.4) takes its signal bare, and the
+- The Capsule pinned here (`e536d5d`, 1.2.5) takes its signal bare, and the
   Nexus greets with its digest (`3201765465725208255`). A live call needs the
-  Capsule at 1.2.4.
+  Capsule at 1.2.5.
 - No live Claude has been run against it.
 - The subscribers' mailbox is still this Nexus's own (`subscribers`):
   harness-nexus 1.5.0 has it written once, in the nexus library, which does

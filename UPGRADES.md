@@ -1,5 +1,28 @@
 # Upgrades
 
+## 1.1.8 — a revision: Capsule 1.2.5 and message-nexus 0.2.0, one revision of each in the lock
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.7 is read as it is, and a 1.1.7 peer and a
+1.1.8 peer speak the same wire. Every member is 1.1.8. The tests are
+claude-harness-nexus-tests 0.1.6.
+
+| Greeting | 1.1.7 | 1.1.8 |
+|---|---|---|
+| public socket | `7020226852824623144` | `7020226852824623144` (unchanged) |
+| meta socket | `8580158156383025873` | `8580158156383025873` (unchanged) |
+| the Capsule, as this Nexus greets it | `3201765465725208255` | `3201765465725208255` (unchanged) |
+
+- **The Capsule's contract, `message` and `loom` are repinned.** The workspace
+  dependencies take capsule-nexus 1.2.5 and message-nexus 0.2.0 in place of
+  1.2.4 and 0.1.0; `Cargo.lock` holds one `capsule-contract`, one `message`
+  and one `loom`, each at a single revision. The Nexus's code is unchanged.
+  `Cargo.lock`, `Cargo.nix` and `crate-hashes.json` are regenerated.
+- **Pins.** capsule-nexus `e536d5d` (was `e2edf14`), message-nexus `78a777c`
+  (was `2192306`); unchanged: harness-nexus-library `1baa0d9`, signal
+  `f8483cd`, nexus `7708f8f`, translator `ec49803` and `1c5c8f1`,
+  datom-codec `f95ddde`, protos `e1d7e96`.
+
 ## 1.1.7 — a revision: harness-nexus 1.6.0, what Claude's transcript tells, read exactly
 
 **Nothing moves together.** No contract, no file format and no greeting

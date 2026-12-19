@@ -11,12 +11,12 @@ rust-version = "1.89"
 # Tokens, Failure, Transcripts, Offset, WorkId and Event, and how a state moves.
 harness = { package = "harness-nexus-library", git = "https://github.com/LiGoldragon/harness-nexus-library", rev = "1baa0d911f8ce018edc860c225a91ca54b4902e9", default-features = false }
 # The Capsule's contract, which the Notion imports: Pane, Session, Model,
-# Directory and Harness, at Capsule Nexus 1.2.4.
-capsule = { package = "capsule-contract", git = "https://github.com/LiGoldragon/capsule-nexus", rev = "e2edf143424337cc974f2da8ff99a016830988f7" }
-# The message contract and the Loom's library, Message Nexus 0.1.0: Message
+# Directory and Harness, at Capsule Nexus 1.2.5.
+capsule = { package = "capsule-contract", git = "https://github.com/LiGoldragon/capsule-nexus", rev = "e536d5da838f36237e008fcb1711781c2ae73c99" }
+# The message contract and the Loom's library, Message Nexus 0.2.0: Message
 # and ThreadName.
-message = { git = "https://github.com/LiGoldragon/message-nexus", rev = "2192306ef1e1ab3716307fce382aa509b62f86fa" }
-loom = { git = "https://github.com/LiGoldragon/message-nexus", rev = "2192306ef1e1ab3716307fce382aa509b62f86fa" }
+message = { git = "https://github.com/LiGoldragon/message-nexus", rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f" }
+loom = { git = "https://github.com/LiGoldragon/message-nexus", rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f" }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "f95dddeecaddf1a2ce9314e653c68862cc575e4d" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "f8483cd7f8ad45ccf4067768bc8999a6b3ecfa6f", default-features = false }

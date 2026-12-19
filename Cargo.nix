@@ -237,13 +237,13 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/capsule-nexus";
-          rev = "e2edf143424337cc974f2da8ff99a016830988f7";
-          sha256 = "1hksmyl16297zyplxy1vpyra8cbh75pfpiwb1xw4y92yvh0kzhq3";
+          rev = "e536d5da838f36237e008fcb1711781c2ae73c99";
+          sha256 = "15g03bm3xbzjmsf3lvw5ykpxilabsz1vb2bfkp8smbhdnv75x49q";
         };
         libName = "capsule";
         dependencies = [
@@ -320,7 +320,7 @@ rec {
       };
       "claude-harness-contract" = rec {
         crateName = "claude-harness-contract";
-        version = "1.1.7";
+        version = "1.1.8";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "claude_harness";
@@ -421,7 +421,7 @@ rec {
       };
       "claude-harness-nexus" = rec {
         crateName = "claude-harness-nexus";
-        version = "1.1.7";
+        version = "1.1.8";
         edition = "2021";
         crateBin = [
           {
@@ -509,7 +509,7 @@ rec {
       };
       "claude-harness-nexus-translator" = rec {
         crateName = "claude-harness-nexus-translator";
-        version = "1.1.7";
+        version = "1.1.8";
         edition = "2021";
         crateBin = [
           {
@@ -589,7 +589,7 @@ rec {
       };
       "claude-harness-nexus-wire" = rec {
         crateName = "claude-harness-nexus-wire";
-        version = "1.1.7";
+        version = "1.1.8";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "claude_harness_nexus_wire";
@@ -1214,8 +1214,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/message-nexus";
-          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
-          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+          rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f";
+          sha256 = "0nyzf95ah1vbbsh925bzk18qj3yypxk1i0bkcvv2srpmzwmya7wk";
         };
         dependencies = [
           {
@@ -1289,8 +1289,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/message-nexus";
-          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
-          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+          rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f";
+          sha256 = "0nyzf95ah1vbbsh925bzk18qj3yypxk1i0bkcvv2srpmzwmya7wk";
         };
         dependencies = [
           {
