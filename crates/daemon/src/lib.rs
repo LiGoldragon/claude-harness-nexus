@@ -12,29 +12,31 @@
 //! A session whose harness is up, that is, which has a pane, has one Follow
 //! outstanding: a loop on a thread of its own emits it, applies the events it
 //! answers with, and emits it again while the session is kept and its
-//! harness is up. Each Follow carries the Follow time configured: one whose
-//! time passes with no growth answers `Quiet`, which changes nothing, so no
-//! Follow waits longer than its time on a session whose harness went down.
-//! Each loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List
-//! that finds the pane gone makes the loop's epoch stale, and a Follow that
-//! answers late is dropped unread, to be read again from the offset kept. A
-//! loop whose Follow was refused or went unobserved ends, and the next event
-//! that can make following possible again sets it going: a List, a Resume or
-//! a HarnessReset of the session while its harness is up, or a Configure of
-//! the transcripts.
+//! harness is up. Growth is answered at once; each Follow carries the Follow
+//! time configured, which bounds only how long a Follow outlasts a session
+//! let go: one whose time passes with no growth answers `Quiet`, which
+//! changes nothing, so the time is set long. Each loop has an epoch; a Stop,
+//! an End, a Resume, a HarnessReset or a List that finds the pane gone makes
+//! the loop's epoch stale, and a Follow that answers late is dropped unread,
+//! to be read again from the offset kept. A loop whose Follow was refused or
+//! went unobserved ends, and the next List, Resume, HarnessReset or
+//! Configure of the transcripts follows the session again, while its harness
+//! is up; nothing sooner does.
 //!
 //! A subscriber is told `Subscribed` once, then `Changed` and `Failed`; one
-//! that has not taken a session's last `Changed` is given its newest alone
-//! (`subscribers`).
+//! that has not taken a session's last `Changed` is given its newest alone,
+//! and every `Failed` (`subscribers`).
 //!
 //! A reset or a Resume is decided, and marked in progress, under the one lock
 //! that holds the Matrix, and each of its calls to the Capsule is applied
 //! under it against what landed meanwhile: a Stop or an End supersedes it,
 //! and a Resume or a HarnessReset finds the harness on its way up. A List
 //! applies the Capsule's answer under the lock to the panes that were held
-//! when it asked, and leaves a pane started since alone. The Matrix is
-//! written whole only when it tells more than how far each transcript was
-//! read.
+//! when it asked, and leaves a pane started since alone; a Session of the
+//! Capsule that refuses or goes unanswered has its sessions told as they
+//! were, and the List tells every session. The Matrix is written whole only
+//! when it holds what cannot be read again; a row writes no file, and the
+//! rows after the offset written are read again when the Nexus starts.
 
 // The contract's own `Answering` returns the `Output` itself as the refusal, and
 // the generated trait allows its size; the Nexus's own methods answer in the same
@@ -449,18 +451,21 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         }
     }
 
-    /// Follows again every session the Matrix keeps up.
+    /// Reads again the rows of every session the Matrix keeps, from the
+    /// offset written: what a row told was not written, so it is read again,
+    /// to the same state. A session whose harness is up is followed on; one
+    /// whose harness is down is followed once, as an adopted one without a
+    /// pane is, and rests.
     pub fn begin(&self) {
         let mut working = self.working();
-        let up: Vec<SessionId> = working
+        let kept: Vec<SessionId> = working
             .matrix
             .sessions
             .0
             .iter()
-            .filter(|kept| kept.observed.pane_option.is_some())
             .map(|kept| kept.observed.session_id.clone())
             .collect();
-        for session in up {
+        for session in kept {
             self.follow(&mut working, &session);
         }
     }
@@ -468,28 +473,6 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
     /// The bounds its public socket is served within.
     pub fn bounds(&self) -> Arc<Bounds> {
         Arc::clone(&self.held.bounds)
-    }
-
-    /// The Matrix the Nexus holds now.
-    pub fn matrix(&self) -> Matrix {
-        self.working().matrix.clone()
-    }
-
-    /// Every session kept, as it is now.
-    pub fn observed(&self) -> Vec<Observed> {
-        Self::every(&self.working())
-    }
-
-    /// Every session a loop follows now: one whose Follow is outstanding, or
-    /// is about to be emitted again.
-    pub fn sessions_followed(&self) -> Vec<SessionId> {
-        self.working().loops.keys().cloned().collect()
-    }
-
-    /// Every session whose reset or Resume is in progress now: decided, and
-    /// not yet done, refused or superseded.
-    pub fn in_progress(&self) -> Vec<SessionId> {
-        self.working().in_progress.keys().cloned().collect()
     }
 
     fn working(&self) -> MutexGuard<'_, Working> {
@@ -525,13 +508,15 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
             .collect()
     }
 
-    /// The Matrix kept whole where it lives, beside and then renamed, where it
-    /// tells more than the file does beyond how far each transcript was read:
-    /// the offsets are written with the next change of anything else. A
-    /// Matrix that cannot be written is reported, and the Nexus goes on with
-    /// it as it is held, to write it at the next change.
+    /// The Matrix kept whole where it lives, beside and then renamed, as it
+    /// then is, where it holds what cannot be read again: a session kept or
+    /// kept no more, its harness up or down, a reset kept or done. What the
+    /// rows tell, a session's state, tokens, work in flight and offset, is
+    /// written with the next of those. A Matrix that cannot be written is
+    /// reported, and the Nexus goes on with it as it is held, to write it at
+    /// the next change.
     fn keep(&self, working: &mut Working) {
-        if !working.matrix.changed_beyond_offsets(&working.written) {
+        if !working.matrix.changed_beyond_rows(&working.written) {
             return;
         }
         match self.held.matrix_file.write(&working.matrix) {
@@ -1091,11 +1076,14 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
     }
 
     /// The Capsule is asked for the panes of the Session configured now and of
-    /// each Session a pane kept is in, and its answer is applied under the
-    /// lock against what changed since it was asked: a session whose pane it
-    /// no longer lists, and which held that pane when it was asked, has none;
-    /// a pane started since, by a Resume or a reset, is left as it is. One
-    /// whose pane it lists, and whose Follow ended, is followed again.
+    /// each Session a pane kept is in, and each Session answers for its own
+    /// panes alone. Its answer is applied under the lock against what changed
+    /// since it was asked: a session whose pane a Session that answered no
+    /// longer lists, and which held that pane when it was asked, has none; a
+    /// pane started since, by a Resume or a reset, is left as it is. A
+    /// Session that refuses, or gives no answer, has its sessions told as
+    /// they were, and the List tells every session kept. Each session whose
+    /// harness is up after it, and whose Follow ended, is followed again.
     fn list(&self) -> Result<Vec<Observed>, Output> {
         let (sessions, asked) = {
             let working = self.working();
@@ -1108,22 +1096,30 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
             }
             (sessions, asked)
         };
+        let mut answered: Vec<Session> = Vec::new();
         let mut listed: Vec<Pane> = Vec::new();
         for session in sessions {
-            listed.extend(
-                self.panes_listed(session)?
-                    .into_iter()
-                    .map(|known| known.pane),
-            );
+            match self.panes_listed(session.clone()) {
+                Ok(known) => {
+                    listed.extend(known.into_iter().map(|known| known.pane));
+                    answered.push(session);
+                }
+                Err(output) => eprintln!(
+                    "Claude Harness Nexus: the Capsule did not list the panes of the Session {} ({output:?}): its sessions are told as they were",
+                    session.0
+                ),
+            }
         }
         let mut working = self.working();
         for held in Self::panes_held(&working) {
             let (session, pane) = &held;
-            if listed.contains(pane) {
-                self.refollowed(&mut working, session);
-            } else if asked.contains(&held) {
+            let unlisted = answered.contains(&pane.session) && !listed.contains(pane);
+            if unlisted && asked.contains(&held) {
                 self.paneless(&mut working, session);
             }
+        }
+        for (session, _) in Self::panes_held(&working) {
+            self.refollowed(&mut working, &session);
         }
         self.keep(&mut working);
         Ok(Self::every(&working))
@@ -1132,7 +1128,7 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
     /// A subscription is answered with a stream, which the public serving
     /// opens; asked for once, it is every session as it is now.
     fn subscribe(&self) -> Result<Vec<Observed>, Output> {
-        Ok(self.observed())
+        Ok(Self::every(&self.working()))
     }
 }
 
@@ -1164,7 +1160,7 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
             Set::Session(session) => configured.configuration.session = session.clone(),
             Set::FollowTime(milliseconds) => configured.configuration.milliseconds = *milliseconds,
         }
-        if configured.changed_beyond_offsets(&working.written) {
+        if configured.changed_beyond_rows(&working.written) {
             if let Err(error) = self.held.matrix_file.write(&configured) {
                 eprintln!("Claude Harness Nexus could not keep its configuration: {error}");
                 return Err(claude_harness::meta::Output::Unconfigured);

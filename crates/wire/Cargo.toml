@@ -1,6 +1,6 @@
 [package]
 name = "claude-harness-nexus-wire"
-version = "1.1.4"
+version = "1.1.5"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -13,6 +13,9 @@ signal.workspace = true
 nexus-exchange.workspace = true
 shared-translator.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+# Each writer of the Matrix file stages it in a file the library names as it
+# makes it, beside the path: no staging name is written here.
+tempfile = { version = "3", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

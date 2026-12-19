@@ -2,20 +2,27 @@
 //! Nexus, so the whole Matrix is one archive in the place's state directory.
 //! The Nexus alone writes it: the translator's tool writes the first one,
 //! where there is none, and the Nexus reads it when it starts and rewrites it
-//! whole before each answer that changed it. How far each session's
-//! transcript was read is written with the next change of anything else. A
-//! file of an earlier format is not upgraded: it is refused when it is read,
-//! the Nexus does not start, and the place gets a new file from the
-//! configuration tool, the Follow time set there. A Follow time of zero or
-//! less is not kept: a first configuration that has one is refused when it
-//! is written and when it is read, so the Nexus does not start on it.
+//! whole when it holds what cannot be read again: a session kept or kept no
+//! more, its harness up or down, a reset kept or done, a Configure. What a
+//! session's rows tell, its state, its tokens, its work in flight and how far
+//! its transcript was read, is written with the next of those, and read again
+//! from the transcript when the Nexus starts. Each writer stages the Matrix
+//! in a file of its own beside the path, named by the temporary-file library
+//! as it makes it, so neither truncates nor removes the other's. A file of an
+//! earlier format is not upgraded: it is refused when it is read, the Nexus
+//! does not start, and the place gets a new file from the configuration
+//! tool, the Follow time set there. A Follow time of zero or less is not
+//! kept: a first configuration that has one is refused when it is written
+//! and when it is read, so the Nexus does not start on it.
 
 use capsule::signal::Milliseconds;
 use claude_harness::matrix::{Configuration, Kept, Resets, Sessions};
+use claude_harness::signal::Observed;
 use claude_harness::FollowTime;
 use signal::{ByteViewable, Restorable, Signal, Signalizable};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
 
 /// What the Nexus holds: its configuration, the sessions it keeps and the
 /// sessions whose harness reset waits for their next Rested.
@@ -36,12 +43,14 @@ impl Matrix {
         }
     }
 
-    /// Whether it tells more than `written` does, beyond how far each
-    /// session's transcript was read: a Matrix that tells only that is not
-    /// written again, so a Follow that read rows which changed nothing costs
-    /// no write. A Nexus that stops before the next change reads those rows
-    /// again, from the offset written, and they change nothing again.
-    pub fn changed_beyond_offsets(&self, written: &Matrix) -> bool {
+    /// Whether it tells more than `written` does beyond what its sessions'
+    /// rows tell: a session kept or kept no more, its harness up or down
+    /// (its pane), a reset kept or done, a configuration. A session's state,
+    /// its tokens, its work in flight and its offset are its rows': a Matrix
+    /// that moved only those is not written, and a Nexus that stops before
+    /// the next write reads those rows again, from the offset written, to
+    /// the same state.
+    pub fn changed_beyond_rows(&self, written: &Matrix) -> bool {
         self.configuration != written.configuration
             || self.resets != written.resets
             || self.sessions.0.len() != written.sessions.0.len()
@@ -55,11 +64,21 @@ impl Matrix {
                         observed,
                         directory,
                         offset: _,
-                        work_id_vector,
+                        work_id_vector: _,
                     } = now;
-                    observed != &then.observed
+                    let Observed {
+                        session_id,
+                        thread_name,
+                        model,
+                        state: _,
+                        tokens: _,
+                        pane_option,
+                    } = observed;
+                    session_id != &then.observed.session_id
+                        || thread_name != &then.observed.thread_name
+                        || model != &then.observed.model
+                        || pane_option != &then.observed.pane_option
                         || directory != &then.directory
-                        || work_id_vector != &then.work_id_vector
                 })
     }
 }
@@ -112,41 +131,6 @@ impl std::fmt::Display for MatrixFileError {
 
 impl std::error::Error for MatrixFileError {}
 
-/// How a writer stages a Matrix beside its file before it becomes the file:
-/// each writer under a name of its own, so neither truncates nor removes the
-/// other's.
-#[derive(Clone, Copy)]
-enum Staging {
-    /// The Nexus's rewrite, under its lock: one name, made anew each time.
-    Rewriting,
-    /// The configuration tool's first file: a name of the tool's process,
-    /// made only where nothing has it, so two tools at once never share one.
-    Creation,
-}
-
-impl Staging {
-    /// The file beside the path the Matrix is staged in.
-    fn beside(self, path: &Path) -> PathBuf {
-        let mut staged = path.to_path_buf().into_os_string();
-        match self {
-            Self::Rewriting => staged.push(".next"),
-            Self::Creation => staged.push(format!(".created-{}", std::process::id())),
-        }
-        PathBuf::from(staged)
-    }
-
-    /// The staged file, opened to be written whole.
-    fn opened(self, staged: &Path) -> std::io::Result<std::fs::File> {
-        match self {
-            Self::Rewriting => std::fs::File::create(staged),
-            Self::Creation => std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(staged),
-        }
-    }
-}
-
 /// The Matrix file at one path.
 pub struct MatrixFile {
     path: PathBuf,
@@ -197,50 +181,54 @@ impl MatrixFile {
     }
 
     /// The first Matrix, where there is none. Nothing is written where a file
-    /// is there: that is told first. Then it is archived whole under a name
-    /// of its own beside the path, never the one the Nexus's `write` stages
-    /// in, and linked to the path, which the kernel refuses where a file came
-    /// there meanwhile, so a Matrix a Nexus keeps, and the file it is staging,
-    /// are never written over. A Follow time of zero or less is refused, and
-    /// nothing is written.
+    /// is there: that is told first. Then it is archived whole in a file of
+    /// its own beside the path and linked to the path, which the kernel
+    /// refuses where a file came there meanwhile, so a Matrix a Nexus keeps,
+    /// and the file it is staging, are never written over. A Follow time of
+    /// zero or less is refused, and nothing is written.
     pub fn create(&self, matrix: &Matrix) -> Result<(), MatrixFileError> {
         self.follow_time_kept(matrix)?;
         if self.path.symlink_metadata().is_ok() {
             return Err(self.present());
         }
-        let staged = self.archived_beside(matrix, Staging::Creation)?;
-        let linked = std::fs::hard_link(&staged, &self.path);
-        let _ = std::fs::remove_file(&staged);
-        match linked {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(self.present()),
-            Err(error) => Err(self.unreachable(error)),
+        match self.archived_beside(matrix)?.persist_noclobber(&self.path) {
+            Ok(_) => Ok(()),
+            Err(persisting) if persisting.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(self.present())
+            }
+            Err(persisting) => Err(self.unreachable(persisting.error)),
         }
     }
 
     /// The Matrix archived whole beside the path, then renamed over it, so a
     /// reader sees the old file or the new and never half of one.
     pub fn write(&self, matrix: &Matrix) -> Result<(), MatrixFileError> {
-        let staged = self.archived_beside(matrix, Staging::Rewriting)?;
-        std::fs::rename(&staged, &self.path).map_err(|error| self.unreachable(error))
+        self.archived_beside(matrix)?
+            .persist(&self.path)
+            .map(|_| ())
+            .map_err(|persisting| self.unreachable(persisting.error))
     }
 
-    /// The Matrix archived whole, and kept on disk, in the file beside the
-    /// path that becomes it, staged as the writer stages.
-    fn archived_beside(
-        &self,
-        matrix: &Matrix,
-        staging: Staging,
-    ) -> Result<PathBuf, MatrixFileError> {
+    /// The Matrix archived whole, and kept on disk, in a file of its own in
+    /// the directory of the path, which becomes the file. The file's name is
+    /// the temporary-file library's, made only where nothing has it, so two
+    /// writers never share one; it is removed where it does not become the
+    /// file.
+    fn archived_beside(&self, matrix: &Matrix) -> Result<NamedTempFile, MatrixFileError> {
         let archive = matrix
             .signalize()
             .map_err(|error| self.unarchived(error.to_string()))?;
-        let staged = staging.beside(&self.path);
-        let mut file = staging
-            .opened(&staged)
-            .map_err(|error| self.unreachable(error))?;
-        file.write_all(archive.bytes())
-            .and_then(|()| file.sync_all())
+        // A path of a file has a directory, empty where it is relative to
+        // the working one; only a root or an empty path has none.
+        let directory = self
+            .path
+            .parent()
+            .ok_or_else(|| self.unreachable(std::io::ErrorKind::InvalidInput.into()))?;
+        let mut staged =
+            NamedTempFile::new_in(directory).map_err(|error| self.unreachable(error))?;
+        staged
+            .write_all(archive.bytes())
+            .and_then(|()| staged.as_file().sync_all())
             .map_err(|error| self.unreachable(error))?;
         Ok(staged)
     }

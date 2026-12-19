@@ -1,6 +1,6 @@
 [package]
 name = "claude-harness-contract"
-version = "1.1.4"
+version = "1.1.5"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -16,7 +16,7 @@ name = "claude_harness"
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "capsule/datom", "message/datom", "harness/datom", "loom/datom", "signal/datom", "nexus/datom"]
-claude = ["datom", "dep:serde", "dep:serde_json", "dep:rustix", "dep:translator-contract", "dep:shared-translator", "shared-translator/text", "dep:translator-serving", "translator-serving/text"]
+claude = ["datom", "dep:serde", "dep:serde_json", "dep:rustix", "dep:libc", "dep:translator-contract", "dep:shared-translator", "shared-translator/text", "dep:translator-serving", "translator-serving/text"]
 
 [dependencies]
 capsule.workspace = true
@@ -32,6 +32,8 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 rustix = { version = "1", features = ["fs", "event", "rand"], optional = true }
+# The kernel's own measure of an inotify event, which a read is given room for.
+libc = { version = "0.2", optional = true }
 translator-contract = { workspace = true, optional = true }
 shared-translator = { workspace = true, optional = true }
 translator-serving = { workspace = true, optional = true }

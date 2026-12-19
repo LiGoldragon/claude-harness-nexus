@@ -1,5 +1,5 @@
 {
-  description = "Claude Harness Nexus 1.1.4 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
+  description = "Claude Harness Nexus 1.1.5 — the Nexus that holds the Matrix and its translator that holds Claude's transcripts";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";

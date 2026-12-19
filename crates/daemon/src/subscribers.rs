@@ -1,11 +1,12 @@
-//! What a subscriber is told, as vision harness-nexus 1.3.0 draws it:
+//! What a subscriber is told, as vision harness-nexus 1.5.0 draws it:
 //! `Subscribed` once, every session kept as it is when the subscription
 //! opens, then `Changed` and `Failed`. A subscriber that has not yet taken a
-//! session's last `Changed` is given that session's newest alone, and its
-//! last `Failed` likewise: what waits for a subscriber is one of each, for
-//! each session, so nothing queues and no number bounds it. No subscriber
-//! slows the Nexus or another subscriber, and none is handed every session
-//! anew for being slow.
+//! session's last `Changed` is given that session's newest alone: of the
+//! changes, what waits for a subscriber is one for each session, so they do
+//! not queue and no number bounds them. Each `Failed` reaches it: a failure
+//! tells an error its harness exposed, which no later one tells again, so
+//! none replaces another. No subscriber slows the Nexus or another
+//! subscriber, and none is handed every session anew for being slow.
 //!
 //! The Publisher every Nexus shares, in `nexus`, keeps each change in order
 //! and hands a subscriber that falls a capacity behind the whole state
@@ -15,7 +16,7 @@
 
 use claude_harness::signal::{Failed_Data, Observed};
 use futures_util::stream::{self, StreamExt};
-use harness::{SessionId, State};
+use harness::State;
 use signal::{Following, Frame};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -35,21 +36,13 @@ pub enum Told {
 }
 
 impl Told {
-    fn session(&self) -> &SessionId {
-        match self {
-            Self::Changed(observed) => &observed.session_id,
-            Self::Failed(failed) => &failed.session_id,
-        }
-    }
-
-    /// Whether it tells what `earlier` told, newer: the same kind, of the
-    /// same session.
+    /// Whether it tells what `earlier` told, newer: a change of the same
+    /// session. A failure replaces nothing, and nothing replaces it.
     fn replaces(&self, earlier: &Told) -> bool {
-        let same_kind = matches!(
-            (self, earlier),
-            (Self::Changed(_), Self::Changed(_)) | (Self::Failed(_), Self::Failed(_))
-        );
-        same_kind && self.session() == earlier.session()
+        match (self, earlier) {
+            (Self::Changed(now), Self::Changed(then)) => now.session_id == then.session_id,
+            _ => false,
+        }
     }
 }
 
@@ -82,8 +75,8 @@ fn locked<Value>(mutex: &Mutex<Value>) -> MutexGuard<'_, Value> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What one subscriber has not taken yet, oldest first: one `Changed` and
-/// one `Failed` of each session at most. Closed once the Nexus is gone.
+/// What one subscriber has not taken yet, oldest first: one `Changed` of
+/// each session at most, and every `Failed`. Closed once the Nexus is gone.
 struct Untaken {
     told: Vec<Told>,
     open: bool,
@@ -113,8 +106,8 @@ impl Subscriber {
         }
     }
 
-    /// Kept for the subscriber, in place of what it has not taken of the
-    /// same kind and session.
+    /// Kept for the subscriber: a change in place of the change of the same
+    /// session it has not taken, a failure after what it holds.
     fn tell(&self, told: Told) {
         {
             let mut untaken = locked(&self.untaken);
@@ -194,12 +187,6 @@ impl Subscribers {
                 }
                 None => false,
             });
-    }
-
-    /// How many subscriptions are held: each whose stream is open, and each
-    /// whose stream was dropped since the last change, which lets it go.
-    pub fn subscriptions_held(&self) -> usize {
-        locked(&self.held).subscribers.len()
     }
 
     /// A subscription: every session as it is now, then what is told after,

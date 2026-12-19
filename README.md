@@ -1,12 +1,14 @@
 # claude-harness-nexus
 
-The Claude Harness Nexus 1.1.4: the Nexus that keeps the sessions of Claude
+The Claude Harness Nexus 1.1.5: the Nexus that keeps the sessions of Claude
 Code, each in a pane of the Capsule's Herdr session, their state read from
 Claude's transcripts, and the translator that is the only part to read them.
 Drawn whole from Notion claude-harness-nexus 0.2.0, brought to 0.3.0 (with
 harness-nexus 1.2.0, translator 0.2.0 and capsule-nexus 1.5.0), its resets
 carried as 0.4.0 keeps them, and to 0.5.0 (harness-nexus 1.3.0): each Follow
-carries its own time; nothing of the implementation it replaces is kept.
+carries its own time; and to harness-nexus 1.5.0: a row writes no file, and
+a List tells every session whatever one Herdr session answers. Nothing of the
+implementation it replaces is kept.
 
 ## By hand
 
@@ -54,13 +56,15 @@ claude-harness-meta 'Configure.Transcripts./example/claude/projects'
 Configured.Transcripts./example/claude/projects
 claude-harness-meta 'Configure.Session.main'
 Configured.Session.main
-claude-harness-meta 'Configure.FollowTime.60000'
-Configured.FollowTime.60000
+claude-harness-meta 'Configure.FollowTime.3600000'
+Configured.FollowTime.3600000
 ```
 
 A `Configure` whose Matrix file cannot be written answers `Unconfigured`, and
 changes nothing; so does a `Configure.FollowTime` of zero or less, which is not
-kept.
+kept. A `List` is answered `Listed` with every session: a Herdr session the
+Capsule does not list, refusing or giving no answer, has its sessions told as
+they were.
 
 ## The workspace
 
@@ -88,15 +92,17 @@ the pair:
 
 ```sh
 claude-harness-configuration "$state/claude-harness-matrix.signal" \
-  '{ /home/li/.claude/projects main 60000 }'
+  '{ /home/li/.claude/projects main 3600000 }'
 claude-harness-pair '{ main <runtime> <state> }' claude-harness-nexus claude-harness-translator 70000 8388608 25 1048576 64
 ```
 
 The three fields are the directory Claude keeps its transcripts under (each
 session's is `<project directory>/<session id>.jsonl`), the Herdr session a
-pane is started in from now on, and the Follow time: how long, in
-milliseconds, one Follow waits for a transcript to grow before it is quiet;
-it is above zero. A first configuration whose Follow time is zero or less is
+pane is started in from now on, and the Follow time, in milliseconds. Growth
+is answered at once, whatever the time: the time bounds only how long a
+Follow outlasts a session let go, stopped, reset or ended, and a quiet
+session wakes once each time it passes, so it is set long (an hour, above).
+It is above zero. A first configuration whose Follow time is zero or less is
 refused by the tool, and a file that has one is refused when the Nexus starts.
 The tool writes a file only where there is none, and refuses where one is
 there: from then on the Nexus alone writes it, and each is changed while

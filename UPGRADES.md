@@ -1,5 +1,66 @@
 # Upgrades
 
+## 1.1.5 — a revision: harness-nexus 1.5.0; every Failed told; nothing for the tests alone
+
+**Nothing moves together.** No contract, no file format and no greeting
+changes: the Matrix file of 1.1.4 is read as it is, and a 1.1.4 peer and a
+1.1.5 peer speak the same wire. Every member is 1.1.5. To harness-nexus 1.5.0
+(claude-harness-nexus 0.5.0 stands), and the fixes of audit 6nbp N11 and N12.
+
+| Greeting | 1.1.4 | 1.1.5 |
+|---|---|---|
+| public socket | `7020226852824623144` | `7020226852824623144` (unchanged) |
+| meta socket | `8580158156383025873` | `8580158156383025873` (unchanged) |
+| the Capsule, as this Nexus greets it | `3201765465725208255` | `3201765465725208255` (unchanged) |
+
+- **A row writes no file.** The Matrix file is written only where the Matrix
+  holds what cannot be read again: a session kept or kept no more, its pane,
+  a reset kept or done, a configuration (`Matrix::changed_beyond_rows`, in
+  place of `changed_beyond_offsets`). A session's state, tokens, work in
+  flight and offset move the Matrix in memory alone and are written with the
+  next of those, whole. At the start every session's rows after the offset
+  written are read again (`Claude::begin` follows each session kept: one up
+  is followed on, one down once, as an adopted one without a pane). A 1.1.4
+  file holds what 1.1.4 wrote, the rows written with it; read again from its
+  offset, nothing changes.
+- **A List tells every session.** Each Herdr `Session` answers for its own
+  panes: one the Capsule refuses or leaves unanswered has its sessions told
+  as they were (reported on standard error), and the List is `Listed` with
+  every session kept, where 1.1.4 answered the first refusal. After it, each
+  session up whose Follow ended is followed again.
+- **The Follow time bounds only a Follow let go.** Growth was answered at
+  once already; the time is now documented, and shown, as set long (an hour
+  in README's examples). The translator remembers a transcript once found,
+  by its transcripts and session, and watches that file alone from then; it
+  searches again only where the file is gone or cannot be read.
+- **What agreed is kept.** A Stop or an End that crosses a reset holds; an
+  immediate reset that cannot bring the harness up is refused (an
+  `Unlaunchable` passed on); a loop that ended is followed again by the next
+  List, Resume, HarnessReset or Configure.Transcripts, and nothing sooner.
+  Harness-nexus 1.5.0's Send across a reset is Codex's: this Nexus has no
+  Send.
+- **N12, every Failed reaches a subscriber.** A newer `Failed` no longer
+  replaces one a subscriber has not taken; the newest alone holds for
+  `Changed` only.
+- **N11, nothing for the tests alone.** `Claude::sessions_followed`,
+  `Claude::in_progress`, `Claude::matrix`, `Claude::observed` and
+  `Subscribers::subscriptions_held` are gone: the tests read what the Nexus
+  tells through its signal, what it emits and calls, and its file. The
+  literals: Claude's transcript words are each written once, in
+  `claude::transcript` (a typed `Message`, its `Content` and `Item`, take the
+  place of `"content"` and `"text"` written twice, and each row kind is
+  matched once); `DEPTH` and `.jsonl` are Claude's layout, words of its
+  interface, written there; the inotify read's room is the kernel's measure
+  (`libc::inotify_event` and `NAME_MAX`) in place of 4096; the `.next` and
+  `.created-<pid>` staging names are gone, each writer staging in a file
+  `tempfile` names; `MATRIX_FILE_NAME` is this Nexus's own interface word,
+  written once, in the wire.
+- **Pins.** Unchanged: capsule-nexus `e2edf14`, message-nexus `2192306`,
+  harness-nexus-library `1baa0d9`, signal `f8483cd`, nexus `7708f8f`,
+  translator `ec49803` and `1c5c8f1`, datom-codec `f95ddde`, protos `e1d7e96`.
+  New: `tempfile` 3.27.0 (with `fastrand` and `once_cell`) in the wire, and
+  `libc` 0.2 (already in the lock) in the contract under `claude`.
+
 ## 1.1.4 — a revision: one writer's staging, a failed deferred reset followed still, Resume in progress, List against what changed
 
 **Nothing moves together.** No contract, no file format and no greeting

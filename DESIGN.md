@@ -1,4 +1,4 @@
-# Claude Harness Nexus 1.1.4
+# Claude Harness Nexus 1.1.5
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
@@ -19,7 +19,14 @@ stand-ins: the Nexus's code is unchanged, and its greeting of the Capsule moves.
 In 1.1.4 the configuration tool stages its first file under a name of its own,
 after it finds no Matrix file there; a deferred reset whose Close fails leaves
 the session followed; a Resume is marked in progress as a reset is; and a List
-applies the Capsule's answer only to the panes held when it asked.
+applies the Capsule's answer only to the panes held when it asked. In 1.1.5,
+to harness-nexus 1.5.0: a row writes no file, the Matrix file being written
+only for what cannot be read again, and at the start every session's rows
+after the offset written are read again; a List tells every session, a Herdr
+session that refuses or gives no answer having its sessions told as they
+were; the Follow time bounds only a Follow let go, so it is set long, and a
+transcript once found is not searched for again; every `Failed` reaches a
+subscriber; and nothing of the Nexus is there for its tests alone.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -66,30 +73,47 @@ place's state directory: the `Configuration` (`Transcripts`, `Session` and the
 Follow time in `Milliseconds`), the
 `Sessions` (each `Kept`: its `Observed`, its `Directory`, the `Offset` read of
 its transcript, its work in flight) and the `Resets` waiting for a session's
-next Rested. A session outlives a restart of the Nexus. The file is written
-whole, beside and then renamed, under the lock, whenever the Matrix tells more
-than the file beyond how far each transcript was read: before each answer that
-changed it, and after each Follow whose events changed a session or brought a
-reset due. A Follow that moved only the offset is not written; its offset is
-written with the next change of anything else. A Nexus that stops before then
-reads those rows again from the offset written, and since they changed nothing
-the first time, applied to the same state they change nothing again: only the
-reading is repeated. A file that cannot be written after an input or a Follow
-is reported on standard error and the Nexus goes on with the Matrix it holds,
-writing it at the next change. A `Configure` whose Matrix cannot be written
-answers `Unconfigured`, and nothing changes, in the file or in memory.
+next Rested. A session outlives a restart of the Nexus. The file's name is a
+word of this Nexus's own interface, the name the place's file is known by to
+the configuration tool and to every Nexus of this program reading that place,
+which changes only when the program does; it is written once, in the wire
+(`MATRIX_FILE_NAME`).
+
+```mermaid
+flowchart LR
+    c["what cannot be read again: a session kept or kept no more, its pane, a reset kept or done, a Configure"] -- "the Matrix, whole as it then is" --> f["the Matrix file"]
+    r["a row: a session's state, tokens, work in flight, offset"] -- "the Matrix in memory alone" --> m["no file is written"]
+    f -- "at the start: each session's rows after the offset written, read again" --> s["the same state"]
+```
+
+The file is written whole, beside and then renamed, under the lock, only
+where the Matrix holds what cannot be read again
+(`Matrix::changed_beyond_rows`): a session kept or kept no more, its harness
+up or down (its pane), a reset kept or done, a configuration. What a row
+tells, a session's state, its tokens, its work in flight and its offset,
+moves the Matrix in memory alone, and is written with the next of those,
+whole as the Matrix then is. When the Nexus starts, every session's rows
+after the offset written are read again (`Claude::begin`), so each comes to
+the same state: one whose harness is up is followed on, one whose harness is
+down is followed once and rests. A subscriber is told those changes again,
+the newest of each session; nothing is written to spare it. A file that
+cannot be written after an input or a Follow is reported on standard error
+and the Nexus goes on with the Matrix it holds, writing it at the next
+change. A `Configure` whose Matrix cannot be written answers `Unconfigured`,
+and nothing changes, in the file or in memory.
 
 **One writer.** The Nexus alone writes its Matrix file. It starts only from
 one, which `claude-harness-configuration` writes where there is none, the
 first configuration. The tool first looks: where a file is there it writes
-nothing, refuses and says so. Otherwise it archives the Matrix beside the path
-under a name of its own (`<file>.created-<its process id>`, made only where
-nothing has that name), never the `<file>.next` the Nexus stages each rewrite
-in, so a tool run against a live Nexus neither truncates nor removes the file
-the Nexus is writing; then it hard-links it to the path, which the kernel
-refuses where a file came there meanwhile, and removes its own name. Every
-change after is a `Configure` on meta. A session kept up, with
-a pane, is followed again when the Nexus starts.
+nothing, refuses and says so. Otherwise it archives the Matrix in a file of
+its own beside the path and links it to the path, which the kernel refuses
+where a file came there meanwhile. Each writer, the Nexus's rewrite and the
+tool's creation, stages in a file the temporary-file library (`tempfile`)
+names as it makes it, made only where nothing has that name and removed where
+it does not become the file: no staging name is written in this code, so a
+tool run against a live Nexus neither truncates nor removes the file the
+Nexus is writing, nor any other file beside the Matrix. Every change after is
+a `Configure` on meta.
 
 **A file of an earlier format is refused.** Nothing is upgraded: the 1.0 line
 ran only in test places, so there is no file to keep. The Nexus reads its
@@ -115,7 +139,7 @@ when it has none.
 | `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane or a reset or Resume in progress | then Follow from the offset kept; with a pane, a Follow that ended, again | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
 | `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now; a reset or Resume in progress: none | its Follow, again; waiting, a Follow that ended, again | its id joins `Resets` until its next Rested; its new pane, or `None` where the Start fails; no pane: nothing | `Reset`, when done or kept; `Unlaunchable`; `Refused.n` |
 | `End` | `Close` where it has a pane and no reset or Resume in progress | none | leaves, before the Close; a last `Changed` tells it `Ended`; a reset kept, or a reset or Resume in progress, is dropped | `Ended`; `Refused.n` |
-| `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | applied under the lock to the panes held when it asked: such a pane the Capsule no longer lists is `None`, rested; a pane started since is left as it is; a pane it lists whose Follow ended is followed again | `Listed`; `Refused.n` |
+| `List` | `List`, of the configured `Session` and of the `Session` of each pane kept, each answering for its own panes | none | applied under the lock to the panes held when it asked: such a pane a `Session` that answered no longer lists is `None`, rested; the panes of a `Session` that refused or gave no answer are as they were; a pane started since is left as it is; each session up whose Follow ended is followed again | `Listed`, every session |
 | `Subscribe` | none | none | none | `Subscribed`, then `Changed` and `Failed` |
 
 An input that names a session not kept answers `Unknown`, before any call. A
@@ -166,7 +190,20 @@ against what landed meanwhile (one path applies the Start of either):
 
 A `List` asks the Capsule without the lock and applies its answer under it, to
 the panes the sessions held when it asked: a pane started meanwhile, by a
-Resume or a reset, is not among them, and is left as it is.
+Resume or a reset, is not among them, and is left as it is. Each Herdr
+`Session` answers for its own panes alone: one the Capsule does not list,
+refusing it or giving no answer, has its sessions told as they were (reported
+on standard error), and the List is answered `Listed` with every session
+kept, whatever one `Session` answered.
+
+A reset that a `Stop` or an `End` crosses is undone by neither: once both are
+done the session is down, or kept no more. A reset carried out at once that
+cannot bring the harness up is refused with what the Capsule gave (its
+`Unlaunchable` passed on as `Unlaunchable`, as Notion claude-harness-nexus
+0.5.0 has it), the session staying down, which `Changed` tells. Harness-nexus
+1.5.0's Send that crosses a reset, and a turn begun by the Nexus's own Send,
+are Codex's: this Nexus has no Send, a message to a Claude thread going from
+the Message Nexus to the Capsule directly.
 
 ## Following
 
@@ -186,12 +223,16 @@ flowchart TB
 A session's loop is a thread of its own, holding one Follow outstanding. Each
 Follow carries the Follow time configured when it is emitted
 (`Configure.FollowTime`), and the translator answers it within that time:
-`Followed` at once when the transcript grows by a whole line, `Quiet` when the
-time passes first. The loop emits Follow again only while the session is kept
-and its harness is up (it has a pane); otherwise it ends. So no Follow waits
-longer than its time on a session that is stopped, ended or gone: the loop,
-its connection, the translator's thread and its inotify instance end within
-one Follow time of the harness going down. Nothing else ends a Follow.
+`Followed` at once when the transcript grows by a whole line, whatever the
+time, `Quiet` when the time passes first. The loop emits Follow again only
+while the session is kept and its harness is up (it has a pane); otherwise it
+ends. So the Follow time bounds only how long a Follow outlasts a session let
+go, stopped, reset or ended: the loop, its connection, the translator's
+thread and its inotify instance end within one Follow time of the harness
+going down. Nothing is seen later for a longer time, so the time is set long
+(an hour, say): a quiet session wakes once each time it passes, and its
+transcript, once found, is not searched for again. Nothing else ends a
+Follow.
 
 The Follow time is above zero. A `Configure.FollowTime` of zero or less is
 answered `Unconfigured` (reported on standard error), and nothing changes, in
@@ -203,12 +244,11 @@ refuses to write one. What is above zero is written once, in the contract
 Each loop has an epoch; a Stop, an End, a Resume, a HarnessReset or a List that
 finds the pane gone makes it stale, and a Follow that answers late is dropped
 unread, to be read again from the offset kept. A Follow that is `Unfollowed`,
-or unobserved, ends the loop (reported on standard error). The next event that
-can make following possible again sets it going, while the session has a
-pane: a `List` that finds the pane still listed, a `Resume` or a waiting
-`HarnessReset` of the session, or a `Configure` of the transcripts. Nothing
-sets it going on its own end, so a Follow that is refused again waits for the
-next of them. An adopted session without a pane is followed once from offset
+or unobserved, ends the loop (reported on standard error): the session is
+followed no more, its harness still up. The next `List`, `Resume`,
+`HarnessReset` or `Configure.Transcripts` sets it going again, while the
+session has a pane, and nothing sooner: nothing sets it going on its own end,
+so a Follow that is refused again waits for the next of them. An adopted session without a pane is followed once from offset
 0, its state read, and then rested; one whose transcript does not grow within
 the Follow time is quiet, and followed no more.
 
@@ -227,10 +267,11 @@ is `Changed` (one `Observed`, which replaces the session it is of, joins it,
 or, state `Ended`, removes it) and each failure `Failed.{ SessionId Failure }`,
 which changes no session. A subscriber that has not yet taken a session's last
 `Changed` is given that session's newest alone, in the place the first of them
-took; its last `Failed` likewise. What waits for a subscriber is one of each
-for each session: nothing queues, no number bounds it, no subscriber slows
-the Nexus or another, and none is handed every session anew (`Lagged` is never
-made). Everything is told under the lock that changes the Matrix, and a
+took: of the changes, one waits for each session, and no number bounds them.
+Each `Failed` reaches it, in order: a failure tells an error its harness
+exposed, which no later one tells again, so none replaces another. No
+subscriber slows the Nexus or another, and none is handed every session anew
+(`Lagged` is never made). Everything is told under the lock that changes the Matrix, and a
 subscription opens under the subscribers' own lock, so it misses nothing and
 is told nothing twice. A subscription is held by its stream alone, and let go
 at the next change once its connection ends.
@@ -238,7 +279,9 @@ at the next change once its connection ends.
 The Publisher every Nexus shares (`nexus`) keeps changes in order up to a
 capacity and hands a subscriber that falls behind the whole state again; it
 cannot give a session's newest alone without a change to it, so this Nexus
-keeps its subscribers itself. `nexus-serving` carries the stream unchanged.
+keeps its subscribers itself until the nexus library's mailbox, which
+harness-nexus 1.5.0 asks for, is there. `nexus-serving` carries the stream
+unchanged.
 
 ## The translator
 
@@ -249,8 +292,12 @@ operating system's error number where the kernel gave none.
 `Follow` finds the transcript as `<Transcripts>/<project directory>/<session
 id>.jsonl` (the transcripts and each directory directly under them are
 searched), waiting on the kernel (inotify) for the file or its directories to
-be created; waits until it is longer than the offset by a whole line; reads to
-the last newline; reads each line into a row type of the translator's own:
+be created, and remembers it, by its transcripts and session, for the
+translator's life: every later Follow of the session watches that file alone,
+and the search is made again only where the file is no longer there or can
+no longer be read. It waits until the transcript is longer than the offset by
+a whole line; reads to the last newline; reads each line into a row type of
+the translator's own:
 
 | Row | Event |
 |---|---|
@@ -279,6 +326,16 @@ watches the directories and then the file, polled for what is left of the
 time, and a wake that brought no whole line of this session waits on for the
 rest of it.
 
+Every word of Claude's own interface the translator reads, a row's field and
+kind, the words an interruption opens with, `tool_use`, the tags of a task's
+notice, the transcript's extension and the one directory, the project's, it
+lies below the transcripts in, is written once, in `claude::transcript`, the
+translator's function for a Follow (capsule-nexus 1.4.0: "a word of a
+program's own interface … written once, in the translator's function for that
+call"). A read of inotify events is given room for one event of the longest
+name, as the kernel's own interface measures it (`inotify_event` and
+`NAME_MAX`): no capacity of this code's.
+
 ## Sockets, bounds
 
 The shared serving does both sockets. The bare contract is the call on each.
@@ -286,6 +343,14 @@ The public socket's transport bounds are the pair's admission; nobody is kept
 out of it. The meta socket carries `Configure` only, answered `Configured` or
 `Unconfigured`: the latter where the Matrix file cannot be written, or the
 Follow time is zero or less.
+
+## Its tests
+
+The tests live in claude-harness-nexus-tests, and nothing of the Nexus is
+there for them alone: they read what the Nexus tells through its own signal
+(each answer, a `List`, a `Subscribe`'s sessions and its stream), what it
+emits to a scripted translator and calls a scripted Capsule with, and the
+Matrix file it writes.
 
 ## Not done
 
@@ -295,3 +360,11 @@ Follow time is zero or less.
   Nexus greets with its digest (`3201765465725208255`). A live call needs the
   Capsule at 1.2.4.
 - No live Claude has been run against it.
+- The subscribers' mailbox is still this Nexus's own (`subscribers`):
+  harness-nexus 1.5.0 has it written once, in the nexus library, which does
+  not offer it yet.
+- The rows of work in the background, and the ids a task's notice names that
+  are of no work begun here (`__orphan_summary__:`, and those opening `s`),
+  are read as 1.1.0 reads them, pending the research of which rows tell them.
+- The transcripts the translator remembers are kept for its life, one path
+  for each session it followed: it is not told of a Stop or an End.

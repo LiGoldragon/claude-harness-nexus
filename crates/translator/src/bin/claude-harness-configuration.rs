@@ -2,9 +2,10 @@
 //!
 //! `claude-harness-configuration <file> '<Configuration datom>'`, for example
 //! `claude-harness-configuration ~/.local/state/nexus/main/claude-harness-matrix.signal
-//! '{ /home/li/.claude/projects main 60000 }'`: the transcripts, the Herdr
-//! Session a pane is started in, and how long a Follow waits for its
-//! transcript to grow, in milliseconds. It writes a file only where there is
+//! '{ /home/li/.claude/projects main 3600000 }'`: the transcripts, the Herdr
+//! Session a pane is started in, and the Follow time, in milliseconds: how
+//! long a Follow outlasts a session let go, set long, since growth is
+//! answered at once. It writes a file only where there is
 //! none: once one is there its Nexus alone writes it, and every change after
 //! the first configuration is a `Configure` on the Nexus's meta socket
 //! (`claude-harness-meta`). Where a file is there it refuses, and says so.

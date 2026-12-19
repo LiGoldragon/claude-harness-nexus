@@ -5,23 +5,43 @@
 //! A Follow finds the transcript, waits on the kernel, for the Follow's time
 //! at most, until it is longer than the offset read so far, reads to the last
 //! whole line, reads each row into a row type of this module's own, tells the
-//! events the rows mean, and drops the rows. A Follow whose time passes with
-//! no whole line grown is quiet.
+//! events the rows mean, and drops the rows. Growth is answered at once; a
+//! Follow whose time passes with no whole line grown is quiet. A transcript,
+//! once found, is remembered, and every later Follow of its session watches
+//! that file alone: it is searched for again only where it is no longer
+//! there.
+//!
+//! Every word of Claude's transcripts read here, a row's field, a row's kind,
+//! the words a row's text opens with, the tags of a task's notice, and how
+//! Claude lays its transcripts out, is a word of Claude's own interface,
+//! written once, in this module, the translator's function for a Follow.
 
 use harness::{Event, Failure, Offset, Tokens, WorkId};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::fs::inotify;
+use serde::de::{DeserializeOwned, Deserializer, IgnoredAny};
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-/// How many directories below the transcripts a transcript lies: the
-/// project's.
+/// How Claude lays its transcripts out under the transcripts, words of its
+/// own interface: a directory for each project, and in it
+/// `<session id>.jsonl`. How many directories below the transcripts a
+/// transcript lies: the project's.
 const DEPTH: usize = 1;
+/// How a transcript's name ends, after the session's id.
+const EXTENSION: &str = ".jsonl";
+
+/// The room a read of the kernel's inotify events is given: one event of the
+/// longest name, the least the kernel reads into, as its own interface
+/// measures it. A read that finds more takes what fits and is read again.
+const EVENT_ROOM: usize = std::mem::size_of::<libc::inotify_event>() + libc::NAME_MAX as usize + 1;
 
 /// What a transcript told, from an offset: the events its new rows mean, and
 /// the offset after the last whole line read.
@@ -49,7 +69,68 @@ struct Row {
     tool_use_result: Option<Value>,
     operation: Option<String>,
     content: Option<Value>,
-    message: Option<Value>,
+    #[serde(default, deserialize_with = "lenient")]
+    message: Option<Message>,
+}
+
+/// A row's message, as far as the Nexus reads it: what it holds, why the
+/// model stopped, and what it counted.
+#[derive(Deserialize)]
+struct Message {
+    #[serde(default, deserialize_with = "lenient")]
+    content: Option<Content>,
+    stop_reason: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    usage: Option<Usage>,
+}
+
+/// What a message holds: a text, or items, each of which may have a text.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    Text(String),
+    Items(Vec<Item>),
+    Other(IgnoredAny),
+}
+
+/// One item of a message's content, as far as its text.
+#[derive(Deserialize)]
+struct Item {
+    text: Option<String>,
+}
+
+impl Content {
+    /// Each text it holds, in order.
+    fn texts(&self) -> Vec<&str> {
+        match self {
+            Self::Text(text) => vec![text.as_str()],
+            Self::Items(items) => items
+                .iter()
+                .filter_map(|item| item.text.as_deref())
+                .collect(),
+            Self::Other(_) => Vec::new(),
+        }
+    }
+
+    /// The text it opens with: its text, or its first item's.
+    fn first(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text.as_str()),
+            Self::Items(items) => items.first().and_then(|item| item.text.as_deref()),
+            Self::Other(_) => None,
+        }
+    }
+}
+
+/// A field read as its type where it is one, and as absent where it is not:
+/// a field of another shape drops that field, not the row.
+fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    Ok(Option::<Value>::deserialize(deserializer)?
+        .and_then(|value| serde_json::from_value(value).ok()))
 }
 
 /// What an assistant row counts: the tokens of the request it answered.
@@ -115,34 +196,22 @@ impl Row {
         serde_json::from_str(line).ok()
     }
 
+    /// The content of the row's message, where it has one.
+    fn content(&self) -> Option<&Content> {
+        self.message.as_ref()?.content.as_ref()
+    }
+
     /// Whether the user row is the one Claude writes when a request is
     /// interrupted: a text that opens with the interruption's own words.
     fn interrupted(&self) -> bool {
         const OPENING: &str = "[Request interrupted by user";
-        let Some(content) = self
-            .message
-            .as_ref()
-            .and_then(|message| message.get("content"))
-        else {
-            return false;
-        };
-        match content {
-            Value::String(text) => text.starts_with(OPENING),
-            Value::Array(items) => items.iter().any(|item| {
-                item.get("text")
-                    .and_then(Value::as_str)
-                    .is_some_and(|text| text.starts_with(OPENING))
-            }),
-            _ => false,
-        }
+        self.content()
+            .is_some_and(|content| content.texts().iter().any(|text| text.starts_with(OPENING)))
     }
 
     /// The tokens of an assistant row's usage, where it has one.
     fn usage(&self) -> Option<Tokens> {
-        let usage = self.message.as_ref()?.get("usage")?;
-        serde_json::from_value::<Usage>(usage.clone())
-            .ok()
-            .map(|usage| usage.tokens())
+        self.message.as_ref()?.usage.as_ref().map(Usage::tokens)
     }
 
     /// The failure an assistant row tells, where it is the error Claude
@@ -151,19 +220,11 @@ impl Row {
     /// failure.
     fn failure(&self) -> Option<Failure> {
         const RECOVERED: &str = "tool_use";
-        if self.api_error != Some(true) {
-            return None;
-        }
         let message = self.message.as_ref()?;
-        if message.get("stop_reason").and_then(Value::as_str) == Some(RECOVERED) {
+        if message.stop_reason.as_deref() == Some(RECOVERED) {
             return None;
         }
-        let text = message
-            .get("content")
-            .and_then(|content| content.get(0))
-            .and_then(|first| first.get("text"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let text = self.content().and_then(Content::first).unwrap_or_default();
         Some(Failure(text.to_owned()))
     }
 
@@ -187,49 +248,70 @@ impl Row {
             .map(WorkId)
     }
 
-    /// The events the row means. A row of a side chain is not the main
-    /// thread's, and means none.
+    /// The events the row means, by its kind. A row of a side chain is not
+    /// the main thread's, and means none.
     fn events(self) -> Vec<Event> {
         if self.sidechain == Some(true) {
             return Vec::new();
         }
-        let Some(kind) = self.kind.as_deref() else {
-            return Vec::new();
-        };
-        match kind {
-            "user" if self.interrupted() => vec![Event::Interrupted],
-            "user" => match self.work_started() {
-                Some(work) => vec![Event::WorkStarted(work)],
-                None if self
-                    .turn_position
-                    .as_ref()
-                    .is_some_and(|position| !position.is_null()) =>
-                {
-                    vec![Event::PromptSubmitted]
-                }
-                None => Vec::new(),
-            },
-            "system"
-                if self.subtype.as_deref() == Some("stop_hook_summary")
-                    && self.prevented_continuation == Some(false) =>
-            {
-                vec![Event::TurnEnded]
-            }
-            // An error row counts no tokens of its own: it is Claude's, not
-            // an answer to the request.
-            "assistant" if self.api_error == Some(true) => {
-                self.failure().map(Event::Failed).into_iter().collect()
-            }
-            "assistant" => self.usage().map(Event::ContextSize).into_iter().collect(),
-            "queue-operation" if self.operation.as_deref() == Some("enqueue") => self
-                .content
-                .as_ref()
-                .and_then(Value::as_str)
-                .and_then(TaskNotification::read)
-                .map(|notification| notification.ended())
-                .unwrap_or_default(),
+        match self.kind.as_deref() {
+            Some("user") => self.user(),
+            Some("system") => self.system(),
+            Some("assistant") => self.assistant(),
+            Some("queue-operation") => self.queued(),
             _ => Vec::new(),
         }
+    }
+
+    /// A user row: an interruption, work begun in the background, or a
+    /// prompt submitted, which a turn's position tells.
+    fn user(&self) -> Vec<Event> {
+        if self.interrupted() {
+            return vec![Event::Interrupted];
+        }
+        match self.work_started() {
+            Some(work) => vec![Event::WorkStarted(work)],
+            None if self
+                .turn_position
+                .as_ref()
+                .is_some_and(|position| !position.is_null()) =>
+            {
+                vec![Event::PromptSubmitted]
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// A system row: the turn's end, where its stop hooks let it end.
+    fn system(&self) -> Vec<Event> {
+        const STOP_HOOKS: &str = "stop_hook_summary";
+        let ended = self.subtype.as_deref() == Some(STOP_HOOKS)
+            && self.prevented_continuation == Some(false);
+        ended.then_some(Event::TurnEnded).into_iter().collect()
+    }
+
+    /// An assistant row: the tokens it counted, or, where it is an error,
+    /// the failure it tells. An error row counts no tokens of its own: it is
+    /// Claude's, not an answer to the request.
+    fn assistant(&self) -> Vec<Event> {
+        match self.api_error {
+            Some(true) => self.failure().map(Event::Failed).into_iter().collect(),
+            _ => self.usage().map(Event::ContextSize).into_iter().collect(),
+        }
+    }
+
+    /// A queued row: the work a task's notice, enqueued, tells ended.
+    fn queued(&self) -> Vec<Event> {
+        const ENQUEUED: &str = "enqueue";
+        if self.operation.as_deref() != Some(ENQUEUED) {
+            return Vec::new();
+        }
+        self.content
+            .as_ref()
+            .and_then(Value::as_str)
+            .and_then(TaskNotification::read)
+            .map(|notification| notification.ended())
+            .unwrap_or_default()
     }
 }
 
@@ -261,7 +343,7 @@ fn tree(root: &Path, depth: usize) -> Vec<PathBuf> {
 /// The transcript of the session, where it exists: the file under the
 /// transcripts named for the session's id.
 fn found(transcripts: &Path, session: &str) -> Option<PathBuf> {
-    let name = format!("{session}.jsonl");
+    let name = format!("{session}{EXTENSION}");
     tree(transcripts, DEPTH)
         .into_iter()
         .map(|directory| directory.join(&name))
@@ -307,7 +389,7 @@ impl Watching {
         if rustix::event::poll(&mut polled, Some(&timeout))? == 0 {
             return Ok(false);
         }
-        let mut events = [0u8; 4096];
+        let mut events = [0u8; EVENT_ROOM];
         loop {
             match rustix::io::read(&self.watching, &mut events) {
                 Ok(0) => return Ok(true),
@@ -367,9 +449,23 @@ fn whole_lines(path: &Path, offset: i64) -> io::Result<Option<Vec<u8>>> {
         .map(|last| bytes[..=last].to_vec()))
 }
 
+/// The transcripts found, each by the transcripts it lies under and the
+/// session it is of, for the translator's life: one path for each session
+/// followed.
+fn remembered() -> MutexGuard<'static, HashMap<(String, String), PathBuf>> {
+    static REMEMBERED: OnceLock<Mutex<HashMap<(String, String), PathBuf>>> = OnceLock::new();
+    REMEMBERED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 /// What the session's transcript tells after the offset, waiting, for the
 /// time at most, for the transcript to exist and to be longer than the offset
 /// by a whole line. None where the time passed first: the Follow is quiet.
+/// The transcript remembered is followed where it is there still; otherwise
+/// it is searched for, and remembered once found. One that can no longer be
+/// read is forgotten.
 pub fn follow(
     transcripts: &str,
     session: &str,
@@ -377,13 +473,39 @@ pub fn follow(
     time: Duration,
 ) -> io::Result<Option<Followed>> {
     let watching = Watching::until(time)?;
-    let Some(path) = watching.transcript(Path::new(transcripts), session)? else {
-        return Ok(None);
+    let key = (transcripts.to_owned(), session.to_owned());
+    let known = remembered()
+        .get(&key)
+        .filter(|path| path.is_file())
+        .cloned();
+    let path = match known {
+        Some(path) => path,
+        None => match watching.transcript(Path::new(transcripts), session)? {
+            Some(path) => {
+                remembered().insert(key.clone(), path.clone());
+                path
+            }
+            None => {
+                remembered().remove(&key);
+                return Ok(None);
+            }
+        },
     };
+    let grown = grown(&watching, &path, offset);
+    if grown.is_err() {
+        remembered().remove(&key);
+    }
+    grown
+}
+
+/// What the transcript at the path tells after the offset, waiting, with that
+/// file alone watched, until it is longer than the offset by a whole line or
+/// the Follow's time passes.
+fn grown(watching: &Watching, path: &Path, offset: Offset) -> io::Result<Option<Followed>> {
     loop {
         // Watched before it is measured, as the directories are.
-        watching.watch(&path, inotify::WatchFlags::MODIFY)?;
-        if let Some(lines) = whole_lines(&path, offset.0)? {
+        watching.watch(path, inotify::WatchFlags::MODIFY)?;
+        if let Some(lines) = whole_lines(path, offset.0)? {
             let read = i64::try_from(lines.len()).unwrap_or(i64::MAX);
             return Ok(Some(Followed {
                 events: events(&String::from_utf8_lossy(&lines)),
