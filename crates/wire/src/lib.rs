@@ -61,18 +61,18 @@ pub const MATRIX_FILE_NAME: &str = "claude-harness-matrix.signal";
 mod tests {
     use signal::{ContractDigest, Contracted, Handshake, HandshakeReceipt};
 
-    /// These two values identify the 1.0.0 wire to outside clients: the
+    /// These two values identify the 1.0.1 wire to outside clients: the
     /// public socket's greeting and the meta socket's, each the digest of its
     /// contract and of the contracts it imports.
     #[test]
     fn both_sockets_greet_the_release_peer() {
         assert_eq!(
             claude_harness::signal::Input::greeting().contract_digest,
-            ContractDigest(6_754_213_575_370_146_147)
+            ContractDigest(-4_365_662_980_378_967_752)
         );
         assert_eq!(
             claude_harness::meta::Input::greeting().contract_digest,
-            ContractDigest(140_230_331_346_069_026)
+            ContractDigest(-3_797_420_828_375_796_492)
         );
     }
 
@@ -83,7 +83,7 @@ mod tests {
         assert_eq!(
             claude_harness::signal::DIGEST,
             Handshake::composed(
-                ContractDigest(-67_382_255_479_486_282),
+                ContractDigest(2_412_067_060_150_059_198),
                 &[
                     nexus::DIGEST,
                     harness::DIGEST,
@@ -102,7 +102,7 @@ mod tests {
     fn the_capsule_is_greeted_with_its_own_public_signal() {
         assert_eq!(
             capsule::signal::Input::greeting().contract_digest,
-            ContractDigest(4_665_067_373_384_797_199)
+            ContractDigest(3_492_370_245_616_432_822)
         );
     }
 

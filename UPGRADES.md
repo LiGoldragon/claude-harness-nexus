@@ -1,5 +1,37 @@
 # Upgrades
 
+## 1.0.1 — a revision: to Notion claude-harness-nexus 0.3.0
+
+**Move all peers together; a 1.0.0 peer does not greet.** The Matrix is
+unchanged (its file reads as before); the public signal gains an output, so
+both greetings change. Every member is 1.0.1. The Capsule must be at 1.2.0
+(capsule-nexus 1.5.0) or later.
+
+- **`Unlaunchable`**, a bare output of the Claude signal. A Capsule's
+  `Unlaunchable`, answered to a Start whose model has no Latest there, is
+  answered `Unlaunchable` from a `Start`, a `Resume` and a `HarnessReset`
+  carried out at once; it was `Refused.0`, and `UNLAUNCHABLE` is gone. A
+  `HarnessReset` carried out later, at the session's next Rested, has no
+  caller: its `Unlaunchable` is reported on standard error, as a failed
+  deferred reset is, the session stays without a pane, and `Resume` brings it
+  up.
+- **Pins**: the Capsule's `capsule-contract`, `loom` and `message` at
+  capsule-nexus 1.2.0 (`8209436`, 1.2.0 each, from 1.1.2); translator-client
+  0.9.0 (unchanged), translator-contract 0.6.0 and translator-serving 0.14.0
+  at translator `1c5c8f1` (from `d59fb48`); shared-translator stays at
+  `ec49803`. One version of each is in the lock.
+- **Contracts**: the signal's Ethos adds `Unlaunchable` after `Unknown`, and
+  its generated module is regenerated; the meta, matrix and emission modules
+  are as they were.
+- **Greetings.** The public socket greets with `-4365662980378967752` and the
+  meta socket with `-3797420828375796492`; the 1.0.0 greetings
+  (`6754213575370146147`, `140230331346069026`) are refused with the new
+  digest. The Capsule is greeted with its own public signal, now
+  `3492370245616432822`.
+- **Tests.** The mapping of the Capsule's `Unlaunchable` is tested for a
+  `Start`, and for a deferred reset, which leaves no pane and waits no more;
+  the signal's datom round trip covers `Unlaunchable`.
+
 ## 1.0.0 — a new version line: the rewrite from Notion claude-harness-nexus 0.2.0
 
 **A new Nexus, not an upgrade of the one before it** (0.8.x). It is built from

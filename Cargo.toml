@@ -13,9 +13,9 @@ harness = { package = "harness-nexus-library", git = "https://github.com/LiGoldr
 # The Capsule's contracts, which the Notion imports: Pane, Session, Model,
 # Directory and Harness from the Capsule, ThreadName from the Loom's stand-in
 # and Message from the message contract's, at Capsule Nexus 1.1.0.
-capsule = { package = "capsule-contract", git = "https://github.com/LiGoldragon/capsule-nexus", rev = "4e237a88f7f3abefb80faeea460cf42350d65643" }
-loom = { git = "https://github.com/LiGoldragon/capsule-nexus", rev = "4e237a88f7f3abefb80faeea460cf42350d65643" }
-message = { git = "https://github.com/LiGoldragon/capsule-nexus", rev = "4e237a88f7f3abefb80faeea460cf42350d65643" }
+capsule = { package = "capsule-contract", git = "https://github.com/LiGoldragon/capsule-nexus", rev = "82094365edacc2d2b1371163200d562028c14734" }
+loom = { git = "https://github.com/LiGoldragon/capsule-nexus", rev = "82094365edacc2d2b1371163200d562028c14734" }
+message = { git = "https://github.com/LiGoldragon/capsule-nexus", rev = "82094365edacc2d2b1371163200d562028c14734" }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "f95dddeecaddf1a2ce9314e653c68862cc575e4d" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "f8483cd7f8ad45ccf4067768bc8999a6b3ecfa6f", default-features = false }
@@ -25,6 +25,6 @@ nexus-querying = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd
 nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0", default-features = false }
 tokio = { version = "1.53", default-features = false }
 shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "ec4980317a06b2d0c2d3430e6d4f9e6dd47c7eb0", default-features = false, features = ["unix"] }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "1c5c8f17baf1788da7d00723d6964fba2a10510c", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "1c5c8f17baf1788da7d00723d6964fba2a10510c", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "1c5c8f17baf1788da7d00723d6964fba2a10510c", default-features = false }

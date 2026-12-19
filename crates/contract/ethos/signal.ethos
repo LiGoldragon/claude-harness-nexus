@@ -22,6 +22,7 @@ Signal
   Changed.Observed
   Failed.{ SessionId Failure }
   Unknown
+  Unlaunchable
   Refused.Integer
   Unobserved ]
 [ Observed.{ SessionId ThreadName Model State Tokens Option< Pane > } ]

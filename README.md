@@ -1,10 +1,10 @@
 # claude-harness-nexus
 
-The Claude Harness Nexus 1.0.0: the Nexus that keeps the sessions of Claude
+The Claude Harness Nexus 1.0.1: the Nexus that keeps the sessions of Claude
 Code, each in a pane of the Capsule's Herdr session, their state read from
 Claude's transcripts, and the translator that is the only part to read them.
-Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
-translator 0.2.0 and capsule-nexus 1.4.0); nothing of the implementation it
+Drawn whole from Notion claude-harness-nexus 0.2.0, and brought to 0.3.0 (with
+harness-nexus 1.2.0, translator 0.2.0 and capsule-nexus 1.5.0); nothing of the implementation it
 replaces is kept.
 
 ## By hand
@@ -62,14 +62,14 @@ Configured.Session.main
 | `crates/wire` | the Nexus's name and sockets, the Capsule's name and the path of its socket in a place, and the Matrix and the file it is kept in |
 | `crates/daemon` | `claude-harness-nexus`: the Matrix behind a mutex, answered over the two sockets, a loop per session that is up, the Capsule called by Signal, every other effect an emission |
 | `crates/translator` | `ClaudeHarnessTranslator` and the bins `claude-harness`, `claude-harness-meta`, `claude-harness-translator`, `claude-harness-pair`, `claude-harness-place` and `claude-harness-configuration` |
-| (dependencies) | `harness`: harness-nexus-library 1.0.0; `capsule`, `loom` and `message`: the Capsule's contract and its stand-ins, from capsule-nexus at `91de1dc` |
+| (dependencies) | `harness`: harness-nexus-library 1.0.0; `capsule`, `loom` and `message`: the Capsule's contract and its stand-ins, from capsule-nexus 1.2.0 at `8209436` |
 
 The Nexus makes no string and works on none, and holds no serde, no JSON and
 no transcript: it links the contract without `claude`.
 
 ## Starting it
 
-The Capsule Nexus must be running in the same place, at 1.1.1 or later: this
+The Capsule Nexus must be running in the same place, at 1.2.0 or later: this
 Nexus calls its public socket, `capsule.sock` in the place's runtime
 directory, with the bare Capsule signal.
 

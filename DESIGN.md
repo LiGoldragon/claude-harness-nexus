@@ -1,8 +1,9 @@
-# Claude Harness Nexus 1.0.0
+# Claude Harness Nexus 1.0.1
 
 Drawn whole from Notion claude-harness-nexus 0.2.0 (with harness-nexus 1.2.0,
 translator 0.2.0 and capsule-nexus 1.4.0), a new version line: nothing of the
-implementation it replaces is kept.
+implementation it replaces is kept. Brought to Notion claude-harness-nexus
+0.3.0 (capsule-nexus 1.5.0) in 1.0.1.
 
 ## One Nexus, one translator, and the Capsule
 
@@ -65,20 +66,23 @@ when it has none.
 
 | Input | The Capsule | Emissions | In the Matrix | Answer |
 |---|---|---|---|---|
-| `Start` | `Start` in the configured `Session`, the thread's name, `Claude`, the model with its effort, the directory, `Some.Begin.<id>` | `Mint` first, then the session's Follow | joins: Dry, with its pane, offset 0 | `Started`; `Refused.n` |
+| `Start` | `Start` in the configured `Session`, the thread's name, `Claude`, the model with its effort, the directory, `Some.Begin.<id>` | `Mint` first, then the session's Follow | joins: Dry, with its pane, offset 0 | `Started`; `Unlaunchable`; `Refused.n` |
 | `Adopt` | none | the session's Follow, from offset 0 | joins: Dry, with the pane given or none | `Adopted` |
 | `Stop` | `Close` where it has a pane | none | pane `None`; its state rests (`State::down`); no Follow | `Stopped`; `Refused.n` |
-| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane | then Follow from the offset kept | its new pane | `Resumed`; `Refused.n` |
-| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now | its Follow, again | its id joins `Resets` until its next Rested; no pane: nothing | `Reset`; `Refused.n` |
+| `Resume` | `Start` with `Some.Resume.<id>`, the thread's name, model and directory as kept; none where it has a pane | then Follow from the offset kept | its new pane | `Resumed`; `Unlaunchable`; `Refused.n` |
+| `HarnessReset` | Rested or Dry, with a pane: `Close`, then `Start` with `Resume`, at once; Working, Waiting or Blocked: none now | its Follow, again | its id joins `Resets` until its next Rested; no pane: nothing | `Reset`; `Unlaunchable`; `Refused.n` |
 | `End` | `Close` where it has a pane | none | leaves; a last `Changed` tells it `Ended` | `Ended`; `Refused.n` |
 | `List` | `List`, of the configured `Session` and of the `Session` of each pane kept | none | a pane the Capsule no longer lists: `None`, rested; a pane it lists whose Follow ended: followed again | `Listed`; `Refused.n` |
 | `Subscribe` | none | none | none | `Subscribed`, then `Changed` |
 
 An input that names a session not kept answers `Unknown`, before any call. A
 refusal from the Capsule is `Refused.<its status>`; the Capsule's
-`Unlaunchable`, which cannot happen for Claude, is `Refused.0`, the one
-number no Capsule status is. A call with no outcome is `Unobserved` with what
-the lane says.
+`Unlaunchable`, answered to a Start whose model has no Latest there, is passed
+on as `Unlaunchable`, from a `Start`, a `Resume` or a `HarnessReset` carried
+out at once. A `HarnessReset` carried out later, at the session's next Rested,
+has no caller to answer: its `Unlaunchable` is reported on standard error, as
+any failed deferred reset is, and the session stays without a pane. A call
+with no outcome is `Unobserved` with what the lane says.
 
 A `Resume` of a session that already has a pane starts nothing (a second pane
 would be a second Claude on one session); a `Stop` or an `End` of one that has
@@ -158,9 +162,9 @@ out of it. The meta socket carries `Configure` only.
 - The Capsule's socket is derived from the place, not configured: a Capsule
   in another place cannot be called. The Notion's meta `Set` has two fields;
   a third needs a design.
-- The Capsule pinned here (`91de1dc`) takes its signal wrapped in the Call
-  envelope; the Nexus greets with the bare signal's digest, which the Capsule
-  1.1.1 serves. A live call needs the Capsule at 1.1.1 or later.
+- The Capsule pinned here (`8209436`, 1.2.0) takes its signal bare, and the
+  Nexus greets with its digest. A live call needs the Capsule at 1.2.0 or
+  later.
 - A Follow that waits for a transcript that never comes holds a translator
   thread and the Nexus's loop until a row ends it.
 - No live Claude has been run against it.

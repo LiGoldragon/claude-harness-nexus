@@ -141,6 +141,7 @@ fn the_outputs_of_the_notion_are_written_and_read_back() {
         ("Reset", Output::Reset),
         ("Ended", Output::Ended),
         ("Unknown", Output::Unknown),
+        ("Unlaunchable", Output::Unlaunchable),
         ("Refused.1", Output::Refused(1)),
     ] {
         assert_eq!(read::<Output>(text), output);

@@ -67,12 +67,6 @@ pub type MetaConnection = nexus_serving::MetaConnection<Claude<TranslatorLane, C
 /// session anew. The Notion sets none: this is the Nexus's own.
 const SUBSCRIBER_CAPACITY: i64 = 256;
 
-/// The code a Capsule's `Unlaunchable` is refused with. The Capsule refuses a
-/// Start whose harness cannot begin the session named, which Claude always
-/// can, so it cannot happen here; it is `Refused.0`, the code no Capsule
-/// status is: a Capsule's status is a program's nonzero exit.
-pub const UNLAUNCHABLE: i64 = 0;
-
 /// The bounds the public socket is served within: the admission the pair
 /// launcher handed the Nexus.
 pub struct Bounds {
@@ -432,7 +426,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         match self.called(CapsuleInput::Start(start))? {
             CapsuleOutput::Started(pane) => Ok(pane),
             CapsuleOutput::Unstarted(code) => Err(Output::Refused(code)),
-            CapsuleOutput::Unlaunchable => Err(Output::Refused(UNLAUNCHABLE)),
+            CapsuleOutput::Unlaunchable => Err(Output::Unlaunchable),
             _ => Err(Output::Unobserved(Unobserved::Unanswered)),
         }
     }
@@ -1247,10 +1241,7 @@ mod tests {
     fn a_start_that_ends_in_no_pane_keeps_nothing_and_follows_nothing() {
         for (answer, expected) in [
             (Ok(CapsuleOutput::Unstarted(1)), Output::Refused(1)),
-            (
-                Ok(CapsuleOutput::Unlaunchable),
-                Output::Refused(UNLAUNCHABLE),
-            ),
+            (Ok(CapsuleOutput::Unlaunchable), Output::Unlaunchable),
             (
                 Ok(CapsuleOutput::Unobserved(Unobserved::Unanswered)),
                 Output::Unobserved(Unobserved::Unanswered),
@@ -1606,6 +1597,33 @@ mod tests {
             fixture.emitting.follows().len() == 3
         });
         assert_eq!(fixture.emitting.follows()[2].offset, Offset(20));
+    }
+
+    #[test]
+    fn a_deferred_reset_the_capsule_finds_unlaunchable_leaves_no_pane_and_waits_no_more() {
+        let fixture = started_fixture(
+            "reset-later-unlaunchable",
+            vec![closed(), Ok(CapsuleOutput::Unlaunchable)],
+        );
+        fixture
+            .followed
+            .send(events(vec![Event::PromptSubmitted], 10))
+            .unwrap();
+        eventually("working", || {
+            state_of(&fixture, "s1") == Some(State::Flowing(Flow::Working))
+        });
+        assert_eq!(
+            Input::HarnessReset(session("s1")).answer(&fixture.claude),
+            Output::Reset
+        );
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        fixture
+            .followed
+            .send(events(vec![Event::TurnEnded], 20))
+            .unwrap();
+        eventually("the reset tried", || fixture.capsule.asked().len() == 3);
+        eventually("no pane", || pane_of(&fixture, "s1").is_none());
+        assert!(fixture.claude.matrix().resets.0.is_empty());
     }
 
     #[test]
