@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live proof of the Claude Harness Nexus 1.0.2: a herdr session of its own,
+# The live proof of the Claude Harness Nexus 1.0.3: a herdr session of its own,
 # a Capsule Nexus pair on it, this Nexus's pair, and one Claude session
 # started, listed, subscribed to, stopped, resumed and ended.
 #

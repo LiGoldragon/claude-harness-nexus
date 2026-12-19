@@ -18,6 +18,12 @@
 //! went unobserved ends, and the next event that can make following possible
 //! again sets it going: a List, a Resume or a HarnessReset of the session
 //! while its harness is up, or a Configure of the transcripts.
+//!
+//! A reset is decided, and marked in progress, under the one lock that holds
+//! the Matrix, and each of its calls to the Capsule is applied under it
+//! against what landed meanwhile: a Stop or an End supersedes it, and a
+//! Resume finds the harness on its way up. The Matrix is written whole only
+//! when it tells more than how far each transcript was read.
 
 // The contract's own `Answering` returns the `Output` itself as the refusal, and
 // the generated trait allows its size; the Nexus's own methods answer in the same
@@ -193,11 +199,22 @@ impl Following for ObservedSessions {
     }
 }
 
-/// What the Nexus holds, and what it keeps of the loops that follow.
+/// One reset in progress, told apart from any begun after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ResetInProgress(u64);
+
+/// What the Nexus holds, and what it keeps of the loops that follow and the
+/// resets in progress.
 struct Working {
     matrix: Matrix,
+    /// The Matrix as its file holds it.
+    written: Matrix,
     /// The epoch of the loop that follows each session now.
     loops: HashMap<SessionId, u64>,
+    /// The reset in progress of each session that has one.
+    resetting: HashMap<SessionId, ResetInProgress>,
+    /// The last epoch, or reset in progress, given: each is newer than every
+    /// one before it.
     last_epoch: u64,
 }
 
@@ -227,6 +244,35 @@ impl Working {
 
     fn current(&self, session: &SessionId, epoch: u64) -> bool {
         self.loops.get(session) == Some(&epoch)
+    }
+
+    /// A reset of the session marked in progress, in place of none.
+    fn begin_reset(&mut self, session: &SessionId) -> ResetInProgress {
+        self.last_epoch += 1;
+        let reset = ResetInProgress(self.last_epoch);
+        self.resetting.insert(session.clone(), reset);
+        reset
+    }
+
+    /// Whether the reset is the session's reset in progress still: a Stop or
+    /// an End supersedes it.
+    fn resetting_still(&self, session: &SessionId, reset: ResetInProgress) -> bool {
+        self.resetting.get(session) == Some(&reset)
+    }
+
+    /// The reset in progress no more; whether it was, till now.
+    fn end_reset(&mut self, session: &SessionId, reset: ResetInProgress) -> bool {
+        let still = self.resetting_still(session, reset);
+        if still {
+            self.resetting.remove(session);
+        }
+        still
+    }
+
+    /// A reset in progress superseded, by a Stop or an End: it goes no
+    /// further, and closes what it holds. Whether one was in progress.
+    fn supersede_reset(&mut self, session: &SessionId) -> bool {
+        self.resetting.remove(session).is_some()
     }
 }
 
@@ -287,8 +333,76 @@ struct Placed {
     thread_name: ThreadName,
     model: Model,
     directory: Directory,
-    state: State,
-    pane_option: Option<Pane>,
+}
+
+impl Placed {
+    fn of(kept: &Kept) -> Self {
+        Self {
+            thread_name: kept.observed.thread_name.clone(),
+            model: kept.observed.model.clone(),
+            directory: kept.directory.clone(),
+        }
+    }
+}
+
+/// A reset decided on and marked in progress: the pane it closes, and what
+/// the Start that resumes the session carries.
+struct Resetting {
+    session: SessionId,
+    pane: Pane,
+    placed: Placed,
+    reset: ResetInProgress,
+}
+
+/// Why a reset did not bring the harness up again: the first refusal, which
+/// a HarnessReset carried out at once answers.
+#[derive(Debug)]
+enum ResetFailed {
+    /// Its Close was refused or went unobserved: the harness is not reset,
+    /// and its pane is kept.
+    Unclosed(Output),
+    /// Its Start was refused or went unobserved: its harness stays down, its
+    /// pane `None`, which `Changed` told.
+    Unstarted(Output),
+}
+
+impl ResetFailed {
+    fn output(self) -> Output {
+        match self {
+            Self::Unclosed(output) | Self::Unstarted(output) => output,
+        }
+    }
+}
+
+/// What a reset path drops, reported as it is dropped.
+enum ResetDropped {
+    /// A reset kept for the session's next Rested, which failed there.
+    Failed(ResetFailed),
+    /// A Stop or an End landed while it was in progress: it goes no further.
+    Superseded,
+    /// A pane a superseded reset started, closed again.
+    Reclosed(Pane),
+    /// A pane a superseded reset was closing, or started, whose Close was
+    /// refused or went unobserved: it may still run, and no session is kept
+    /// in it.
+    Stray(Pane, Output),
+}
+
+impl std::fmt::Display for ResetDropped {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Failed(failed) => write!(formatter, "it was kept, and failed: {failed:?}"),
+            Self::Superseded => write!(
+                formatter,
+                "a Stop or an End landed while it was in progress: it goes no further"
+            ),
+            Self::Reclosed(pane) => write!(formatter, "the pane it started, {pane:?}, is closed"),
+            Self::Stray(pane, output) => write!(
+                formatter,
+                "the pane {pane:?} was not closed ({output:?}): it may still run, and no session is kept in it"
+            ),
+        }
+    }
 }
 
 impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
@@ -312,8 +426,10 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
         Self {
             held: Arc::new(Held {
                 working: Mutex::new(Working {
+                    written: matrix.clone(),
                     matrix,
                     loops: HashMap::new(),
+                    resetting: HashMap::new(),
                     last_epoch: 0,
                 }),
                 publisher,
@@ -373,13 +489,27 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
             .collect()
     }
 
-    /// The Matrix kept whole where it lives, beside and then renamed. A Matrix
-    /// that cannot be written is reported, and the Nexus goes on with it as it
-    /// is held.
-    fn keep(&self, working: &Working) {
-        if let Err(error) = self.held.matrix_file.write(&working.matrix) {
-            eprintln!("Claude Harness Nexus could not keep its Matrix: {error}");
+    /// The Matrix kept whole where it lives, beside and then renamed, where it
+    /// tells more than the file does beyond how far each transcript was read:
+    /// the offsets are written with the next change of anything else. A
+    /// Matrix that cannot be written is reported, and the Nexus goes on with
+    /// it as it is held, to write it at the next change.
+    fn keep(&self, working: &mut Working) {
+        if !working.matrix.changed_beyond_offsets(&working.written) {
+            return;
         }
+        match self.held.matrix_file.write(&working.matrix) {
+            Ok(()) => working.written = working.matrix.clone(),
+            Err(error) => eprintln!("Claude Harness Nexus could not keep its Matrix: {error}"),
+        }
+    }
+
+    /// What a reset path dropped, on standard error.
+    fn reported(session: &SessionId, dropped: ResetDropped) {
+        eprintln!(
+            "Claude Harness Nexus, the reset of {}: {dropped}",
+            session.0
+        );
     }
 
     fn publish(&self, observed: Observed) {
@@ -556,7 +686,7 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
                 changes.push(kept.observed.clone());
             }
         }
-        let up = kept.observed.pane_option.clone();
+        let up = kept.observed.pane_option.is_some();
         let resettable = kept.observed.state.resettable();
         let waiting = working
             .matrix
@@ -564,68 +694,109 @@ impl<Carrying: Emitter, Calling: Capsuling> Claude<Carrying, Calling> {
             .0
             .iter()
             .position(|waiting| waiting == session);
-        let due = match (up.clone(), resettable, waiting) {
-            (Some(pane), true, Some(index)) => {
+        // Its reset is decided, and marked in progress, under the lock that
+        // read its Rested.
+        let due = match (up, resettable, waiting) {
+            (true, true, Some(index)) => {
                 working.matrix.resets.0.remove(index);
-                Some(pane)
+                Self::reset_begun(&mut working, session)
             }
             _ => None,
         };
-        if up.is_none() {
+        if !up {
             Self::unfollow(&mut working, session);
         }
-        self.keep(&working);
+        self.keep(&mut working);
         for change in changes {
             self.publish(change);
         }
         drop(working);
         match (due, up) {
-            (Some(pane), _) => {
+            (Some(resetting), _) => {
                 // Its reset, which began a loop of its own where it brought a
-                // pane up, is this loop's end.
-                if let Err(output) = self.reset(session, pane) {
-                    eprintln!(
-                        "Claude Harness Nexus could not reset the harness of {}: {output:?}",
-                        session.0
-                    );
+                // pane up, is this loop's end. It has no caller: what it
+                // drops is reported.
+                if let Err(failed) = self.reset(resetting) {
+                    Self::reported(session, ResetDropped::Failed(failed));
                 }
                 Next::Done
             }
-            (None, Some(_)) => Next::Again,
-            (None, None) => Next::Done,
+            (None, true) => Next::Again,
+            (None, false) => Next::Done,
         }
+    }
+
+    /// A reset of the session decided on, under the lock, and marked in
+    /// progress; none where it is not kept or has no pane.
+    fn reset_begun(working: &mut Working, session: &SessionId) -> Option<Resetting> {
+        let kept = working.kept(session)?;
+        let pane = kept.observed.pane_option.clone()?;
+        let placed = Placed::of(kept);
+        let reset = working.begin_reset(session);
+        Some(Resetting {
+            session: session.clone(),
+            pane,
+            placed,
+            reset,
+        })
     }
 
     /// The harness of a session taken down and brought up again on the same
     /// session, its tools loaded anew: its pane closed, and another started,
-    /// resuming it. Between them it has no pane.
-    fn reset(&self, session: &SessionId, pane: Pane) -> Result<(), Output> {
-        let placed = self.placed(session)?;
-        self.pane_closed(pane)?;
+    /// resuming it. Between them it has no pane. Each call is made without
+    /// the lock, and what it answered is applied under it, against what
+    /// landed meanwhile: a reset a Stop or an End superseded goes no further,
+    /// closes the pane it started, and reports what it drops.
+    fn reset(&self, resetting: Resetting) -> Result<(), ResetFailed> {
+        let Resetting {
+            session,
+            pane,
+            placed,
+            reset,
+        } = resetting;
+        let closed = self.pane_closed(pane.clone());
         {
             let mut working = self.working();
-            self.paneless(&mut working, session);
-            self.keep(&working);
+            if !working.resetting_still(&session, reset) {
+                drop(working);
+                Self::reported(&session, ResetDropped::Superseded);
+                if let Err(output) = closed {
+                    Self::reported(&session, ResetDropped::Stray(pane, output));
+                }
+                return Ok(());
+            }
+            if let Err(output) = closed {
+                working.end_reset(&session, reset);
+                return Err(ResetFailed::Unclosed(output));
+            }
+            self.paneless(&mut working, &session);
+            self.keep(&mut working);
         }
-        let pane = self.pane_started(session, Launch::Resume, &placed)?;
+        let started = self.pane_started(&session, Launch::Resume, &placed);
         let mut working = self.working();
-        self.paned(&mut working, session, pane);
-        self.keep(&working);
-        Ok(())
-    }
-
-    /// A session's placing: what a call for it carries; `Unknown` where the
-    /// session is not kept.
-    fn placed(&self, session: &SessionId) -> Result<Placed, Output> {
-        let working = self.working();
-        let kept = working.kept(session).ok_or(Output::Unknown)?;
-        Ok(Placed {
-            thread_name: kept.observed.thread_name.clone(),
-            model: kept.observed.model.clone(),
-            directory: kept.directory.clone(),
-            state: kept.observed.state.clone(),
-            pane_option: kept.observed.pane_option.clone(),
-        })
+        let still = working.end_reset(&session, reset);
+        match (still, started) {
+            (true, Ok(pane)) => {
+                self.paned(&mut working, &session, pane);
+                self.keep(&mut working);
+                Ok(())
+            }
+            (true, Err(output)) => Err(ResetFailed::Unstarted(output)),
+            (false, Ok(pane)) => {
+                drop(working);
+                Self::reported(&session, ResetDropped::Superseded);
+                match self.pane_closed(pane.clone()) {
+                    Ok(()) => Self::reported(&session, ResetDropped::Reclosed(pane)),
+                    Err(output) => Self::reported(&session, ResetDropped::Stray(pane, output)),
+                }
+                Ok(())
+            }
+            (false, Err(_)) => {
+                drop(working);
+                Self::reported(&session, ResetDropped::Superseded);
+                Ok(())
+            }
+        }
     }
 
     /// The session with no pane: its harness is down, it has rested, and it is
@@ -695,8 +866,6 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
             thread_name: start.thread_name.clone(),
             model: start.model.clone(),
             directory: start.directory.clone(),
-            state: State::Dry,
-            pane_option: None,
         };
         let pane = self.pane_started(&session, Launch::Begin, &placed)?;
         let observed = Observed {
@@ -726,78 +895,109 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
         Ok(())
     }
 
-    /// Its pane becomes `None` whatever the Close answers; a Close that was
-    /// refused or went unobserved is still the answer.
+    /// Its pane becomes `None`, under the lock, before the Close and whatever
+    /// it answers; a Close that was refused or went unobserved is still the
+    /// answer. A reset in progress is superseded: it closes the pane it is
+    /// closing or has started, and nothing more is closed here.
     fn stop(&self, session: &SessionId) -> Result<(), Output> {
-        let placed = self.placed(session)?;
-        let closed = placed
-            .pane_option
-            .map_or(Ok(()), |pane| self.pane_closed(pane));
-        let mut working = self.working();
-        working.matrix.resets.0.retain(|waiting| waiting != session);
-        self.paneless(&mut working, session);
-        self.keep(&working);
-        closed
+        let closing = {
+            let mut working = self.working();
+            let pane = working
+                .kept(session)
+                .ok_or(Output::Unknown)?
+                .observed
+                .pane_option
+                .clone();
+            let superseded = working.supersede_reset(session);
+            working.matrix.resets.0.retain(|waiting| waiting != session);
+            self.paneless(&mut working, session);
+            self.keep(&mut working);
+            pane.filter(|_| !superseded)
+        };
+        closing.map_or(Ok(()), |pane| self.pane_closed(pane))
     }
 
     /// A session that has a pane is up already: nothing is started for it,
-    /// and a Follow of it that ended is emitted again.
+    /// and a Follow of it that ended is emitted again. One whose reset is in
+    /// progress is on its way up: nothing is started for it either.
     fn resume(&self, session: &SessionId) -> Result<(), Output> {
-        let placed = self.placed(session)?;
-        if placed.pane_option.is_some() {
-            self.refollowed(&mut self.working(), session);
-            return Ok(());
-        }
+        let placed = {
+            let mut working = self.working();
+            let kept = working.kept(session).ok_or(Output::Unknown)?;
+            let up = kept.observed.pane_option.is_some();
+            let placed = Placed::of(kept);
+            if working.resetting.contains_key(session) {
+                return Ok(());
+            }
+            if up {
+                self.refollowed(&mut working, session);
+                return Ok(());
+            }
+            placed
+        };
         let pane = self.pane_started(session, Launch::Resume, &placed)?;
         let mut working = self.working();
         self.paned(&mut working, session, pane);
-        self.keep(&working);
+        self.keep(&mut working);
         Ok(())
     }
 
+    /// Decided under the lock: a session Rested or Dry is reset at once and
+    /// answered when it is done; one that is neither is kept for its next
+    /// Rested and answered at once. A session without a pane, or whose reset
+    /// is in progress, has nothing done.
     fn harness_reset(&self, session: &SessionId) -> Result<(), Output> {
-        let placed = self.placed(session)?;
-        let Some(pane) = placed.pane_option else {
-            return Ok(());
+        let resetting = {
+            let mut working = self.working();
+            let kept = working.kept(session).ok_or(Output::Unknown)?;
+            let up = kept.observed.pane_option.is_some();
+            let resettable = kept.observed.state.resettable();
+            if !up || working.resetting.contains_key(session) {
+                return Ok(());
+            }
+            if resettable {
+                Self::reset_begun(&mut working, session)
+            } else {
+                if !working.matrix.resets.0.contains(session) {
+                    working.matrix.resets.0.push(session.clone());
+                }
+                // Its next Rested is read by its Follow: one that ended is
+                // emitted again.
+                self.refollowed(&mut working, session);
+                self.keep(&mut working);
+                None
+            }
         };
-        if placed.state.resettable() {
-            return self.reset(session, pane);
-        }
-        let mut working = self.working();
-        if !working.matrix.resets.0.contains(session) {
-            working.matrix.resets.0.push(session.clone());
-        }
-        // Its next Rested is read by its Follow: one that ended is emitted
-        // again.
-        self.refollowed(&mut working, session);
-        self.keep(&working);
-        Ok(())
+        resetting.map_or(Ok(()), |resetting| {
+            self.reset(resetting).map_err(ResetFailed::output)
+        })
     }
 
-    /// The session leaves `Sessions` whatever the Close answers; a Close that
-    /// was refused or went unobserved is still the answer.
+    /// The session leaves `Sessions`, under the lock, before the Close and
+    /// whatever it answers; a Close that was refused or went unobserved is
+    /// still the answer. A reset in progress is superseded: it closes the
+    /// pane it is closing or has started, and nothing more is closed here.
     fn end(&self, session: &SessionId) -> Result<(), Output> {
-        let placed = self.placed(session)?;
-        let closed = placed
-            .pane_option
-            .map_or(Ok(()), |pane| self.pane_closed(pane));
-        let mut working = self.working();
-        let position = working
-            .matrix
-            .sessions
-            .0
-            .iter()
-            .position(|kept| &kept.observed.session_id == session);
-        if let Some(position) = position {
+        let closing = {
+            let mut working = self.working();
+            let position = working
+                .matrix
+                .sessions
+                .0
+                .iter()
+                .position(|kept| &kept.observed.session_id == session)
+                .ok_or(Output::Unknown)?;
+            let superseded = working.supersede_reset(session);
             let mut ended = working.matrix.sessions.0.remove(position).observed;
+            let pane = ended.pane_option.take();
             ended.state = State::Ended;
-            ended.pane_option = None;
             self.publish(ended);
-        }
-        working.matrix.resets.0.retain(|waiting| waiting != session);
-        Self::unfollow(&mut working, session);
-        self.keep(&working);
-        closed
+            working.matrix.resets.0.retain(|waiting| waiting != session);
+            Self::unfollow(&mut working, session);
+            self.keep(&mut working);
+            pane.filter(|_| !superseded)
+        };
+        closing.map_or(Ok(()), |pane| self.pane_closed(pane))
     }
 
     /// The Capsule is asked for the panes of the Session configured now and of
@@ -845,7 +1045,7 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::signal::Answering
                 self.refollowed(&mut working, &session);
             }
         }
-        self.keep(&working);
+        self.keep(&mut working);
         Ok(Self::every(&working))
     }
 
@@ -881,7 +1081,7 @@ impl<Carrying: Emitter, Calling: Capsuling> claude_harness::meta::Answering
             }
             Set::Session(session) => working.matrix.configuration.session = session.clone(),
         }
-        self.keep(&working);
+        self.keep(&mut working);
         Ok(set.clone())
     }
 }
@@ -1035,15 +1235,35 @@ mod tests {
         }
     }
 
-    /// A Capsule that answers from a script and keeps what it was asked.
+    /// A Capsule that answers from a script and keeps what it was asked. The
+    /// call held, by its place among the calls, waits to be let go before it
+    /// is answered.
     struct Capsule {
         asked: Mutex<Vec<CapsuleInput>>,
         answers: Mutex<VecDeque<Result<CapsuleOutput, Unobserved>>>,
+        held: Mutex<Option<(usize, Receiver<()>)>>,
     }
 
     impl Capsuling for Arc<Capsule> {
         fn call(&self, input: CapsuleInput) -> Result<CapsuleOutput, Unobserved> {
-            self.asked.lock().unwrap().push(input);
+            let place = {
+                let mut asked = self.asked.lock().unwrap();
+                asked.push(input);
+                asked.len() - 1
+            };
+            let gate = {
+                let mut held = self.held.lock().unwrap();
+                match held.take() {
+                    Some((at, gate)) if at == place => Some(gate),
+                    other => {
+                        *held = other;
+                        None
+                    }
+                }
+            };
+            if let Some(gate) = gate {
+                let _ = gate.recv();
+            }
             self.answers
                 .lock()
                 .unwrap()
@@ -1055,6 +1275,14 @@ mod tests {
     impl Capsule {
         fn asked(&self) -> Vec<CapsuleInput> {
             self.asked.lock().unwrap().clone()
+        }
+
+        /// The call at this place among the calls held until what is
+        /// returned is sent to, or dropped.
+        fn hold(&self, place: usize) -> Sender<()> {
+            let (release, gate) = channel();
+            *self.held.lock().unwrap() = Some((place, gate));
+            release
         }
     }
 
@@ -1167,6 +1395,7 @@ mod tests {
         let capsule = Arc::new(Capsule {
             asked: Mutex::new(Vec::new()),
             answers: Mutex::new(answers.into()),
+            held: Mutex::new(None),
         });
         let claude = Claude::new(
             matrix.unwrap_or_else(|| Matrix::of(configuration())),
@@ -1675,11 +1904,36 @@ mod tests {
     }
 
     #[test]
-    fn a_deferred_reset_the_capsule_finds_unlaunchable_leaves_no_pane_and_waits_no_more() {
+    fn a_deferred_reset_the_capsule_finds_unlaunchable_leaves_no_pane_which_changed_tells() {
+        use futures_util::StreamExt;
         let fixture = started_fixture(
             "reset-later-unlaunchable",
             vec![closed(), Ok(CapsuleOutput::Unlaunchable)],
         );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let Reply::Subscribed(mut stream) = PublicServing::answer(
+            &fixture.claude,
+            (),
+            Input::Subscribe,
+            fixture.claude.bounds(),
+        ) else {
+            panic!("a stream");
+        };
+        let mut next = || {
+            let frame = runtime
+                .block_on(async {
+                    tokio::time::timeout(Duration::from_secs(2), stream.next()).await
+                })
+                .expect("a frame in time")
+                .expect("a frame");
+            <Claude<Arc<Emitting>, Arc<Capsule>> as PublicServing>::subscribed(frame)
+        };
+        let Output::Subscribed(_) = next() else {
+            panic!("opened");
+        };
         fixture
             .followed
             .send(events(vec![Event::PromptSubmitted], 10))
@@ -1699,6 +1953,15 @@ mod tests {
         eventually("the reset tried", || fixture.capsule.asked().len() == 3);
         eventually("no pane", || pane_of(&fixture, "s1").is_none());
         assert!(fixture.claude.matrix().resets.0.is_empty());
+        assert!(fixture.claude.working().resetting.is_empty());
+        // Working, then Rested, then its harness down: the last change a
+        // subscriber is given tells it, and no Failed.
+        let changes: Vec<Output> = (0..3).map(|_| next()).collect();
+        let Output::Changed(down) = &changes[2] else {
+            panic!("a change: {changes:?}");
+        };
+        assert_eq!(down.pane_option, None);
+        assert_eq!(down.state, State::Flowing(Flow::Rested));
     }
 
     #[test]
@@ -1740,6 +2003,136 @@ mod tests {
             Output::Refused(8)
         );
         assert_eq!(pane_of(&fixture, "s1"), None);
+    }
+
+    /// A HarnessReset of s1, which rests, carried out at once on a thread of
+    /// its own: its answer is returned when it is done.
+    fn resetting(fixture: &Fixture) -> std::thread::JoinHandle<Output> {
+        let claude = fixture.claude.clone();
+        std::thread::spawn(move || Input::HarnessReset(session("s1")).answer(&claude))
+    }
+
+    #[test]
+    fn a_stop_or_an_end_that_lands_while_a_reset_closes_supersedes_it_and_nothing_is_started() {
+        for (input, answer) in [
+            (Input::Stop(session("s1")), Output::Stopped),
+            (Input::End(session("s1")), Output::Ended),
+        ] {
+            let fixture = started_fixture("reset-closing-superseded", vec![closed()]);
+            let release = fixture.capsule.hold(1);
+            let reset = resetting(&fixture);
+            eventually("the reset's Close", || fixture.capsule.asked().len() == 2);
+            assert_eq!(input.answer(&fixture.claude), answer);
+            // The reset closes the pane it holds: nothing more is closed.
+            assert_eq!(fixture.capsule.asked().len(), 2);
+            assert_eq!(pane_of(&fixture, "s1"), None);
+            release.send(()).unwrap();
+            assert_eq!(reset.join().unwrap(), Output::Reset);
+            assert_eq!(
+                fixture.capsule.asked(),
+                vec![
+                    capsule_start(Launch::Begin(session("s1")), "/work"),
+                    CapsuleInput::Close(pane("3")),
+                ]
+            );
+            assert_eq!(pane_of(&fixture, "s1"), None);
+            assert!(fixture.claude.working().resetting.is_empty());
+            assert_eq!(
+                MatrixFile::in_state(&fixture.state).read().unwrap(),
+                fixture.claude.matrix()
+            );
+        }
+    }
+
+    #[test]
+    fn a_stop_that_lands_while_a_reset_starts_its_pane_has_that_pane_closed_again() {
+        let fixture = started_fixture(
+            "reset-starting-superseded",
+            vec![closed(), started("4"), closed()],
+        );
+        let release = fixture.capsule.hold(2);
+        let reset = resetting(&fixture);
+        eventually("the reset's Start", || fixture.capsule.asked().len() == 3);
+        assert_eq!(pane_of(&fixture, "s1"), None);
+        assert_eq!(
+            Input::Stop(session("s1")).answer(&fixture.claude),
+            Output::Stopped
+        );
+        assert_eq!(fixture.capsule.asked().len(), 3);
+        release.send(()).unwrap();
+        assert_eq!(reset.join().unwrap(), Output::Reset);
+        // The pane the reset started is closed again: the Stop stands.
+        assert_eq!(fixture.capsule.asked()[3], CapsuleInput::Close(pane("4")));
+        assert_eq!(fixture.capsule.asked().len(), 4);
+        assert_eq!(pane_of(&fixture, "s1"), None);
+        assert!(fixture.claude.working().resetting.is_empty());
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(fixture.emitting.follows().len(), 1);
+    }
+
+    #[test]
+    fn a_harness_reset_or_a_resume_that_lands_while_a_reset_is_in_progress_starts_nothing() {
+        let fixture = started_fixture("reset-in-progress", vec![closed(), started("4")]);
+        let closing = fixture.capsule.hold(1);
+        let reset = resetting(&fixture);
+        eventually("the reset's Close", || fixture.capsule.asked().len() == 2);
+        assert_eq!(
+            Input::HarnessReset(session("s1")).answer(&fixture.claude),
+            Output::Reset
+        );
+        assert_eq!(fixture.capsule.asked().len(), 2);
+        assert!(fixture.claude.matrix().resets.0.is_empty());
+        let starting = fixture.capsule.hold(2);
+        closing.send(()).unwrap();
+        eventually("the reset's Start", || fixture.capsule.asked().len() == 3);
+        // Between its Close and its Start the session has no pane; a Resume
+        // finds its harness on its way up, and starts no second pane.
+        assert_eq!(pane_of(&fixture, "s1"), None);
+        assert_eq!(
+            Input::Resume(session("s1")).answer(&fixture.claude),
+            Output::Resumed
+        );
+        assert_eq!(fixture.capsule.asked().len(), 3);
+        starting.send(()).unwrap();
+        assert_eq!(reset.join().unwrap(), Output::Reset);
+        assert_eq!(fixture.capsule.asked().len(), 3);
+        assert_eq!(pane_of(&fixture, "s1"), Some(pane("4")));
+        assert!(fixture.claude.working().resetting.is_empty());
+    }
+
+    #[test]
+    fn rows_that_move_only_the_offset_are_written_with_the_next_change() {
+        let fixture = started_fixture("offset-only", vec![]);
+        let written = || {
+            MatrixFile::in_state(&fixture.state)
+                .read()
+                .unwrap()
+                .sessions
+                .0[0]
+                .offset
+        };
+        fixture
+            .followed
+            .send(events(vec![Event::ContextSize(Tokens(0))], 50))
+            .unwrap();
+        eventually("its next Follow", || fixture.emitting.follows().len() == 2);
+        // The next Follow reads from where it was read to; the file is not
+        // written for that alone.
+        assert_eq!(fixture.emitting.follows()[1].offset, Offset(50));
+        assert_eq!(fixture.claude.matrix().sessions.0[0].offset, Offset(50));
+        assert_eq!(written(), Offset(0));
+        fixture
+            .followed
+            .send(events(vec![Event::PromptSubmitted], 80))
+            .unwrap();
+        eventually("the Follow after it", || {
+            fixture.emitting.follows().len() == 3
+        });
+        assert_eq!(written(), Offset(80));
+        assert_eq!(
+            MatrixFile::in_state(&fixture.state).read().unwrap(),
+            fixture.claude.matrix()
+        );
     }
 
     #[test]

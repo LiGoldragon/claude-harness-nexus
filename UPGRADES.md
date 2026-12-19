@@ -1,5 +1,51 @@
 # Upgrades
 
+## 1.0.3 — a revision: the strict transitions, resets under one lock, and the Matrix written on change
+
+**Move all peers together, and the Capsule to 1.2.1 or later; a 1.0.2 peer
+does not greet.** The Matrix's format is unchanged (no type in it moved, and
+its file reads as before), so this is a revision. The contracts' own Ethos is
+unchanged, but each greeting covers the Capsule's contract it imports, which
+moved at Capsule 1.2.1:
+
+| Greeting | 1.0.2 | 1.0.3 |
+|---|---|---|
+| public socket | `-4365662980378967752` | `-6230798714045053707` |
+| meta socket | `-3797420828375796492` | `-5858623103051324263` |
+| the Capsule, as this Nexus greets it | `3492370245616432822` | `-3614506294519479433` |
+
+Every member is 1.0.3.
+
+- **Pins** (tranche 2 audit, A1 and Claude 1): harness-nexus-library 1.0.2
+  at `1baa0d9` (from 1.0.0 at `27361f3`), whose `State::after` follows the
+  diagram of harness-nexus 1.3.0 strictly; `capsule-contract`, `loom` and
+  `message` 1.2.3 at capsule-nexus `7710542` (from 1.2.0 at `8209436`), which
+  pins the same library and the translator libraries at `1c5c8f1`, as here.
+  One version of each is in the lock. No test of this Nexus relied on a loose
+  transition, so none changed with the diagram.
+- **Resets under one lock** (Claude 5; Notion claude-harness-nexus 0.4.0). A
+  reset, at once or kept for the next Rested, is decided and marked in
+  progress under the lock that holds the Matrix; its Close and its Start are
+  applied under it against what landed meanwhile. A `Stop` or an `End` takes
+  the Matrix to its end at once and supersedes a reset in progress, which
+  starts nothing more and closes again a pane it started; the `Stop` or `End`
+  then closes nothing itself. A `Resume` or a `HarnessReset` that lands while
+  a reset is in progress starts nothing. `HarnessReset` answers `Reset` when
+  the reset is done or kept. A kept reset whose Start fails leaves the pane
+  `None`, told by the `Changed` of its Close, not `Failed`. What a reset path
+  drops (a kept reset that failed, a reset superseded, a pane closed again, a
+  pane whose Close failed) is reported on standard error.
+- **The Matrix written on change** (A3, Claude 6). The file is written only
+  when the Matrix tells more than the file beyond the offsets; a Follow that
+  moved only the offset costs no write, and its offset is written with the
+  next change of anything else. If the Nexus dies between, it reads those
+  rows again from the offset written; they changed nothing the first time and
+  change nothing again, so only the reading is repeated.
+- **Tests.** A Stop or End during a reset's Close, a Stop during its Start, a
+  HarnessReset and a Resume during a reset, the `Changed` of a kept reset the
+  Capsule finds unlaunchable, a Follow that moves only the offset, and the
+  Matrix's comparison beyond the offsets.
+
 ## 1.0.2 — a revision: Stop and End change the Matrix, and an ended Follow is set going again
 
 **Nothing to move.** The Matrix and both contracts are unchanged: the public

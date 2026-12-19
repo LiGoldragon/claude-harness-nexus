@@ -2,8 +2,10 @@
 //! Nexus, so the whole Matrix is one archive in the place's state directory:
 //! the translator's tool writes its configuration, and the Nexus reads it
 //! when it starts and rewrites it whole before each answer that changed it.
+//! How far each session's transcript was read is written with the next
+//! change of anything else.
 
-use claude_harness::matrix::{Configuration, Resets, Sessions};
+use claude_harness::matrix::{Configuration, Kept, Resets, Sessions};
 use signal::{ByteViewable, Restorable, Signal, Signalizable};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,6 +27,33 @@ impl Matrix {
             sessions: Sessions(Vec::new()),
             resets: Resets(Vec::new()),
         }
+    }
+
+    /// Whether it tells more than `written` does, beyond how far each
+    /// session's transcript was read: a Matrix that tells only that is not
+    /// written again, so a Follow that read rows which changed nothing costs
+    /// no write. A Nexus that stops before the next change reads those rows
+    /// again, from the offset written, and they change nothing again.
+    pub fn changed_beyond_offsets(&self, written: &Matrix) -> bool {
+        self.configuration != written.configuration
+            || self.resets != written.resets
+            || self.sessions.0.len() != written.sessions.0.len()
+            || self
+                .sessions
+                .0
+                .iter()
+                .zip(&written.sessions.0)
+                .any(|(now, then)| {
+                    let Kept {
+                        observed,
+                        directory,
+                        offset: _,
+                        work_id_vector,
+                    } = now;
+                    observed != &then.observed
+                        || directory != &then.directory
+                        || work_id_vector != &then.work_id_vector
+                })
     }
 }
 
@@ -115,7 +144,6 @@ impl MatrixFile {
 mod tests {
     use super::*;
     use capsule::signal::{Directory, Model, Pane, PaneId, QuintupleEffort, Session};
-    use claude_harness::matrix::Kept;
     use claude_harness::signal::Observed;
     use harness::{Offset, SessionId, State, Tokens, Transcripts, WorkId};
     use loom::{Aspect, Domain, Faculty, ThreadName};
@@ -135,12 +163,8 @@ mod tests {
         path
     }
 
-    #[test]
-    fn the_matrix_written_is_the_matrix_read_with_its_sessions_and_its_resets() {
-        let directory = directory("round");
-        let file = MatrixFile::in_state(&directory);
-        let mut held = matrix();
-        held.sessions.0.push(Kept {
+    fn kept() -> Kept {
+        Kept {
             observed: Observed {
                 session_id: SessionId("5c81d2f7-3a06-4e9b-b1d4-08f7a2c6e935".into()),
                 thread_name: ThreadName {
@@ -158,7 +182,15 @@ mod tests {
             directory: Directory("/home/li/primary".into()),
             offset: Offset(1024),
             work_id_vector: vec![WorkId("b1".into())],
-        });
+        }
+    }
+
+    #[test]
+    fn the_matrix_written_is_the_matrix_read_with_its_sessions_and_its_resets() {
+        let directory = directory("round");
+        let file = MatrixFile::in_state(&directory);
+        let mut held = matrix();
+        held.sessions.0.push(kept());
         held.resets
             .0
             .push(SessionId("5c81d2f7-3a06-4e9b-b1d4-08f7a2c6e935".into()));
@@ -168,6 +200,27 @@ mod tests {
             .join(format!("{}.next", crate::MATRIX_FILE_NAME))
             .exists());
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_matrix_that_moved_only_its_offsets_is_not_changed_beyond_them() {
+        let mut written = matrix();
+        written.sessions.0.push(kept());
+        let mut held = written.clone();
+        held.sessions.0[0].offset = Offset(4096);
+        assert!(!held.changed_beyond_offsets(&written));
+        let mut worked = held.clone();
+        worked.sessions.0[0]
+            .work_id_vector
+            .push(WorkId("b2".into()));
+        assert!(worked.changed_beyond_offsets(&written));
+        let mut working = held.clone();
+        working.sessions.0[0].observed.tokens = Tokens(60_000);
+        assert!(working.changed_beyond_offsets(&written));
+        let mut waiting = held.clone();
+        waiting.resets.0.push(SessionId("other".into()));
+        assert!(waiting.changed_beyond_offsets(&written));
+        assert!(matrix().changed_beyond_offsets(&written));
     }
 
     #[test]
